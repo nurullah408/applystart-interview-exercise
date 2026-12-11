@@ -85,6 +85,16 @@ public class ReadinessEvaluatorTests
     }
 
     [Fact]
+    public void R7_blocks_on_hold_and_shows_the_reason()
+    {
+        var o = _sut.Evaluate(Good() with { OnHold = true, HoldReason = "Student deciding whether to defer" });
+        Assert.False(o.IsReady);
+        var f = o.Failures.Single();
+        Assert.Equal("R7", f.Id);
+        Assert.Contains("defer", f.Message);
+    }
+
+    [Fact]
     public void Warnings_are_reported_but_never_block()
     {
         var o = _sut.Evaluate(Good() with
@@ -110,7 +120,7 @@ public class ReadinessEvaluatorTests
     [Fact]
     public void Default_rule_set_contains_every_documented_rule()
     {
-        Assert.Equal(["R1", "R2", "R3", "R4", "R5", "R6", "W1", "W2"],
+        Assert.Equal(["R1", "R2", "R3", "R4", "R5", "R6", "R7", "W1", "W2"],
             ReadinessEvaluator.DefaultRules.Select(r => r.Id));
     }
 }

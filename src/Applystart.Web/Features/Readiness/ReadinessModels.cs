@@ -12,7 +12,9 @@ public sealed record ReadinessInput(
     DateOnly? LegacyTargetDeadline,
     IReadOnlyList<FileState> Files,
     IReadOnlyList<string> UnresolvedIssues,
-    DateOnly Today);
+    DateOnly Today,
+    bool OnHold = false,
+    string? HoldReason = null);
 
 public sealed record FileState(string OriginalFilename, bool IsPresent);
 

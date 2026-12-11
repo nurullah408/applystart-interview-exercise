@@ -41,7 +41,7 @@ public sealed class ReadinessService(AppDbContext db, ReadinessEvaluator evaluat
                 a.Program is not null, a.Program?.Deadline, a.Program?.DeadlineSource, a.LegacyTargetDeadline,
                 a.Files.Select(f => new FileState(f.OriginalFilename, f.IsPresent)).ToList(),
                 issues.Where(i => i.SubjectRef == a.LegacyCaseRef).Select(i => i.Reason).ToList(),
-                today);
+                today, a.OnHold, a.HoldReason);
 
             var outcome = evaluator.Evaluate(input);
             outcomes[a.Id] = outcome;
