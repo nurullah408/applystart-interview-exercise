@@ -17,4 +17,10 @@
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The report SQL lives in db/ (single source of truth, also quoted in the README) and is embedded here. -->
+    <EmbeddedResource Include="..\..\db\report_programs.sql" LogicalName="report_programs.sql" />
+    <EmbeddedResource Include="..\..\db\report_applicants.sql" LogicalName="report_applicants.sql" />
+  </ItemGroup>
+
 </Project>

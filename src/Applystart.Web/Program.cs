@@ -1,5 +1,6 @@
 using Applystart.Web.Features.Programs;
 using Applystart.Web.Features.Readiness;
+using Applystart.Web.Features.Reports;
 using Applystart.Web.Features.Submissions;
 using Applystart.Web.Features.Applications;
 using Applystart.Web.Features.Import;
@@ -38,6 +39,7 @@ builder.Services.AddHttpClient<StudyQaClient>((sp, c) =>
     if (!string.IsNullOrWhiteSpace(o.ApiKey)) c.DefaultRequestHeaders.Add("X-Api-Key", o.ApiKey);
 });
 builder.Services.AddScoped<ProgramSyncService>();
+builder.Services.AddScoped<ReportService>();
 builder.Services.Configure<ImportOptions>(builder.Configuration.GetSection("Import"));
 
 var app = builder.Build();
@@ -49,5 +51,6 @@ app.MapImport();
 app.MapHolds();
 app.MapSubmissions();
 app.MapPrograms();
+app.MapReports();
 
 app.Run();

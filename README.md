@@ -404,19 +404,112 @@ Why "at least 30 days away": the first live run picked 2026-12-15 (four days out
 
 ## 9. Database report
 
-After the import, a report is produced directly from the database. For each program:
+Produced straight from the database after the import, with plain SQL. The same files in `db/` are embedded in the app and served at `GET /api/report`, and a test fails if this README ever stops matching them. Run them with `docker exec -i applystart-db psql -U applystart < db/report_programs.sql`.
+
+### 9.1 Per program
 
 | Column | Definition |
 |---|---|
-| Student applications | Count of applications for the program |
-| Ready | Count whose latest readiness result is ready |
-| Not ready | Total minus ready |
-| More than one file | Count of applications with 2 or more attached files |
-| Applicants also applying elsewhere | Count of the program's applicants who have an application to at least one other program |
+| `applications` | Student applications to the program |
+| `ready` / `not_ready` | By the latest stored readiness result (`readiness_results`), the same source the app uses. They always add up to `applications` |
+| `with_multiple_files` | Applications with **more than one file present** on disk (a listed-but-missing file does not count) |
+| `applicants_also_elsewhere` | Distinct applicants of this program who also have an application to at least one **other** program |
+| `multi_file_applicants_also_elsewhere` | The same, restricted to applicants whose application to this program has more than one file |
 
-Plus a per-applicant table with readiness status: each applicant's applications, and a summary of *all ready*, *some ready* or *none ready*.
+Interpretation notes: the brief asks "how many have more than one file, and how many of those applicants also have a student application to another program". "Those applicants" can mean the program's applicants (`applicants_also_elsewhere`) or only the multi-file ones (`multi_file_applicants_also_elsewhere`). Both are reported, so either reading is answered. Applications whose program could not be resolved appear on a separate `(program not resolved)` row, so nothing silently drops out of the totals.
 
-The SQL queries will be added here once the schema is final (*TBD*).
+```sql
+-- Report 1: one row per program.
+-- "Ready" is the latest stored readiness result (readiness_results), the same source the app uses.
+-- "More than one file" counts files that are actually present on disk.
+-- "Applicants also applying elsewhere" counts distinct applicants of the program who have an
+-- application to at least one OTHER (resolved) program. The last column answers the narrower reading of the
+-- brief: only applicants whose application to this program has more than one file.
+WITH app AS (
+    SELECT sa.id,
+           sa.applicant_id,
+           sa.program_id,
+           COALESCE(rr.is_ready, false) AS is_ready,
+           (SELECT count(*) FROM application_files f
+             WHERE f.application_id = sa.id AND f.is_present) AS file_count,
+           EXISTS (SELECT 1 FROM student_applications o
+                    WHERE o.applicant_id = sa.applicant_id
+                      AND o.program_id IS NOT NULL
+                      AND o.program_id IS DISTINCT FROM sa.program_id) AS applies_elsewhere
+      FROM student_applications sa
+      LEFT JOIN readiness_results rr ON rr.application_id = sa.id
+)
+SELECT p.name                                              AS program,
+       count(a.id)                                         AS applications,
+       count(a.id) FILTER (WHERE a.is_ready)               AS ready,
+       count(a.id) FILTER (WHERE NOT a.is_ready)           AS not_ready,
+       count(a.id) FILTER (WHERE a.file_count > 1)         AS with_multiple_files,
+       count(DISTINCT a.applicant_id) FILTER (WHERE a.applies_elsewhere) AS applicants_also_elsewhere,
+       count(DISTINCT a.applicant_id) FILTER (WHERE a.applies_elsewhere AND a.file_count > 1)
+                                                           AS multi_file_applicants_also_elsewhere
+  FROM programs p
+  LEFT JOIN app a ON a.program_id = p.id
+ GROUP BY p.id, p.name
+UNION ALL
+-- Applications whose program could not be resolved must not vanish from the report.
+SELECT '(program not resolved)',
+       count(a.id),
+       count(a.id) FILTER (WHERE a.is_ready),
+       count(a.id) FILTER (WHERE NOT a.is_ready),
+       count(a.id) FILTER (WHERE a.file_count > 1),
+       count(DISTINCT a.applicant_id) FILTER (WHERE a.applies_elsewhere),
+       count(DISTINCT a.applicant_id) FILTER (WHERE a.applies_elsewhere AND a.file_count > 1)
+  FROM app a
+ WHERE a.program_id IS NULL
+HAVING count(a.id) > 0
+ORDER BY program;
+```
+
+Result on the imported synthetic export (13 applications):
+
+| program | applications | ready | not_ready | with_multiple_files | applicants_also_elsewhere | multi_file_applicants_also_elsewhere |
+|---|---|---|---|---|---|---|
+| (program not resolved) | 1 | 0 | 1 | 0 | 0 | 0 |
+| Arizona State University | 2 | 1 | 1 | 1 | 1 | 1 |
+| Boston University | 2 | 1 | 1 | 0 | 0 | 0 |
+| University of Illinois Urbana-Champaign | 2 | 2 | 0 | 1 | 0 | 0 |
+| University of Michigan - Ann Arbor | 2 | 1 | 1 | 0 | 0 | 0 |
+| University of Washington - Seattle | 2 | 2 | 0 | 0 | 1 | 0 |
+| University of Wisconsin - Madison | 2 | 2 | 0 | 0 | 0 | 0 |
+
+Maya Sen (S-001) applies to both Arizona State and Washington. At Arizona State her application has two files, so she counts in both applicant columns there. At Washington it has one file, so she counts only in the broader column.
+
+### 9.2 Per applicant
+
+`status` is `all_ready` (every application ready), `some_ready`, `none_ready`, or `no_applications`.
+
+```sql
+-- Report 2: one row per applicant with their readiness status.
+-- status: all_ready = every application is ready, some_ready = at least one, none_ready = none,
+--         no_applications = the applicant has no application.
+SELECT ap.student_ref,
+       ap.full_name,
+       ap.email,
+       count(sa.id)                                                       AS applications,
+       count(sa.id) FILTER (WHERE COALESCE(rr.is_ready, false))           AS ready_applications,
+       CASE
+           WHEN count(sa.id) = 0 THEN 'no_applications'
+           WHEN count(sa.id) FILTER (WHERE COALESCE(rr.is_ready, false)) = count(sa.id) THEN 'all_ready'
+           WHEN count(sa.id) FILTER (WHERE COALESCE(rr.is_ready, false)) > 0 THEN 'some_ready'
+           ELSE 'none_ready'
+       END                                                                AS status,
+       string_agg(sa.legacy_case_ref || ' (' || COALESCE(p.name, 'program not resolved') || '): '
+                  || CASE WHEN COALESCE(rr.is_ready, false) THEN 'ready' ELSE 'not ready' END,
+                  '; ' ORDER BY sa.legacy_case_ref)                       AS detail
+  FROM applicants ap
+  LEFT JOIN student_applications sa ON sa.applicant_id = ap.id
+  LEFT JOIN readiness_results rr   ON rr.application_id = sa.id
+  LEFT JOIN programs p             ON p.id = sa.program_id
+ GROUP BY ap.id, ap.student_ref, ap.full_name, ap.email
+ ORDER BY ap.student_ref;
+```
+
+Result: 12 applicants. Eight are `all_ready`: S-001 to S-006, S-011 and S-012. Four are `none_ready`: S-007 (A-1008, missing file), S-008 (A-1009, ambiguous program), S-009 (A-1010, no email) and S-010 (A-1011, invalid date). Placing A-1006 on hold would move Maya (S-001) to `some_ready`.
 
 ## 10. Running the system
 
