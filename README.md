@@ -193,7 +193,7 @@ stateDiagram-v2
     Submitting --> Failed: unexpected partner error
     Unconfirmed --> Submitting: staff retries (same idempotency key)
     Failed --> Submitting: staff retries
-    RejectedByPartner --> NotReady: staff corrects data
+    RejectedByPartner --> Submitting: staff reviews and sends again (new key)
     Accepted --> [*]
 ```
 
@@ -203,7 +203,7 @@ stateDiagram-v2
 | Ready | All blocking checks pass | Yes |
 | Submitting | A request to the partner is in flight | No |
 | Accepted | The partner confirmed receipt | No |
-| RejectedByPartner | The partner refused; the reason is shown | No, until fixed |
+| RejectedByPartner | The partner refused; the reason is shown | Yes, after staff review (a rejection is a final answer, so a new attempt gets a **new** idempotency key) |
 | Unconfirmed | No answer in time. **Not** the same as failed: the partner may have recorded it | Yes, retry is safe |
 | Failed | The partner returned an unexpected error | Yes |
 
@@ -307,15 +307,15 @@ After the import finishes, readiness is checked automatically for every applicat
 
 The partner is a **separate HTTP listener** (`Applystart.Partner`) that simulates the receiving institution. It has its own port and in-memory store with a file log. It supports:
 
-| Behaviour | How staff or testers trigger it |
-|---|---|
-| Accept | Default |
-| Reject (with a reason) | Mode `reject` |
-| Respond slowly | Mode `slow` (delays beyond the web app's patience threshold but still answers) |
-| Time out | Mode `timeout` (never answers within the limit) |
-| Record the same submission more than once | Mode `duplicate`, or re-sending the same idempotency key; the listener stores every receipt and flags repeats |
+| Behaviour | Mode | What the listener does |
+|---|---|---|
+| Accept | `accept` (default) | Records the submission, answers `200` with a partner reference (`PR-xxxxxxxx`) |
+| Reject | `reject` | Records it, answers `422` with a reason |
+| Respond slowly | `slow` | Waits `SlowSeconds` (default 3 s), then accepts. Still inside the web app's 5 s patience |
+| Time out | `timeout` | **Records the submission**, then answers `LateResponseSeconds` (default 30 s) too late. The web app gives up first, which is the realistic "did it arrive?" case |
+| Record the same submission more than once | `duplicate`, or any repeated `Idempotency-Key` | Stores every arrival. Repeats get the **same reference** and are flagged `duplicate: true` |
 
-Modes are selected by an `X-Partner-Mode` header or a per-student setting on the listener, so each behaviour is demonstrable from the UI.
+The mode comes from the `X-Partner-Mode` request header (the submit API forwards an optional `partnerMode`), otherwise from a per-case default set with `PUT /config/modes/{caseRef}` on the listener, otherwise `accept`. `GET /submissions` lists everything the partner has received, and each receipt is also appended to `partner-log.jsonl`. The listener is a separate project with its own port (`5159`), no shared code and no database.
 
 ```mermaid
 sequenceDiagram
@@ -348,7 +348,16 @@ sequenceDiagram
     end
 ```
 
-How outcomes are shown: every attempt is listed on the application with its time, outcome and detail. A timeout is labelled **"Not confirmed"**, never "Failed", because the partner may have received it. Retrying reuses the same idempotency key, so a duplicate on the partner side is recognisable.
+How outcomes are shown: every attempt is listed on the application with its time, outcome and detail. A timeout or an unreachable partner is labelled **"Not confirmed"**, never "Failed", because the partner may have received it. Only an unexpected partner error (for example HTTP 500) is "Failed".
+
+Design decisions in the submit flow:
+- **The server re-checks readiness at send time** and refuses with `409` plus the blocking reasons. A stale screen cannot send a not-ready application, and a hold (R7) stops a send immediately.
+- **No automatic retry.** A timeout does not mean "not delivered", so retrying blindly could duplicate a submission. Staff retry on purpose, and the retry reuses the **same idempotency key** (when the previous attempt was unconfirmed), so the partner can recognise a repeat.
+- **Double-click safe.** The application is claimed with an atomic `UPDATE ... WHERE submission_status = <observed>`. Of two simultaneous requests exactly one reaches the partner and the other gets `409`.
+- **No stuck "Submitting".** The outcome is saved even if the browser disconnects, and a send marked in-flight for longer than twice the timeout is treated as interrupted and can be retried (with the same key).
+- **Accepted is final.** A second send of an accepted application returns `409`.
+
+API: `POST /api/applications/{id}/submit` (body optional: `{"partnerMode": "reject"}`) and `GET /api/applications/{id}/submissions` for the attempt history. HTTP `200` means the request was handled; the body says whether the partner accepted, rejected or did not answer.
 
 ## 7. Application assessment (AI-assisted)
 
