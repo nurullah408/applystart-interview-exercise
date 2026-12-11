@@ -11,3 +11,4 @@ storage/
 *.log
 appsettings.*.local.json
 secrets.json
+partner-log.jsonl
