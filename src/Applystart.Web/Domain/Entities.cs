@@ -115,7 +115,12 @@ public class Assessment
     public Guid Id { get; set; } = Guid.CreateVersion7();
     public Guid ApplicationId { get; set; }
     public AssessmentSource Source { get; set; }
-    public string Findings { get; set; } = "{}";         // jsonb
+    public string? Model { get; set; }                   // Claude model id; null for the rule-based summary
+    public string? FallbackReason { get; set; }          // why the rule-based summary was used instead of Claude
+    public string InputHash { get; set; } = "";          // same input + model + prompt version => same cached result
+    public long? InputTokens { get; set; }
+    public long? OutputTokens { get; set; }
+    public string Findings { get; set; } = "{}";         // jsonb: the validated result plus validation counters
     public DateTimeOffset GeneratedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 

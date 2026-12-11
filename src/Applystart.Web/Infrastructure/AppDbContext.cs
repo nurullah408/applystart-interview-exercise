@@ -64,6 +64,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             e.Property(x => x.Findings).HasColumnType("jsonb");
             e.HasOne<StudentApplication>().WithMany().HasForeignKey(x => x.ApplicationId);
+            e.HasIndex(x => new { x.ApplicationId, x.GeneratedAt });
         });
         m.Entity<ImportRun>().HasMany(x => x.Issues).WithOne().HasForeignKey(i => i.ImportRunId);
     }

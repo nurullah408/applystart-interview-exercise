@@ -159,6 +159,10 @@ namespace Applystart.Web.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("application_id");
 
+                    b.Property<string>("FallbackReason")
+                        .HasColumnType("text")
+                        .HasColumnName("fallback_reason");
+
                     b.Property<string>("Findings")
                         .IsRequired()
                         .HasColumnType("jsonb")
@@ -168,6 +172,23 @@ namespace Applystart.Web.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("generated_at");
 
+                    b.Property<string>("InputHash")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("input_hash");
+
+                    b.Property<long?>("InputTokens")
+                        .HasColumnType("bigint")
+                        .HasColumnName("input_tokens");
+
+                    b.Property<string>("Model")
+                        .HasColumnType("text")
+                        .HasColumnName("model");
+
+                    b.Property<long?>("OutputTokens")
+                        .HasColumnType("bigint")
+                        .HasColumnName("output_tokens");
+
                     b.Property<string>("Source")
                         .IsRequired()
                         .HasColumnType("text")
@@ -176,8 +197,8 @@ namespace Applystart.Web.Infrastructure.Migrations
                     b.HasKey("Id")
                         .HasName("pk_assessments");
 
-                    b.HasIndex("ApplicationId")
-                        .HasDatabaseName("ix_assessments_application_id");
+                    b.HasIndex("ApplicationId", "GeneratedAt")
+                        .HasDatabaseName("ix_assessments_application_id_generated_at");
 
                     b.ToTable("assessments", (string)null);
                 });

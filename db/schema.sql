@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict 8aYPL7BaDr4dwDWvxHYJnUrGfdHpuSNxpGmjgOk5fYddO6YaZKiTQLQGysYnrRi
+\restrict DTEeCE1Rf3fWaMSxDxRd4efc5OglaRq3maY3mGmVkwMQnk0VKBhbyETUsXdJegD
 
 -- Dumped from database version 17.12 (Debian 17.12-1.pgdg13+1)
 -- Dumped by pg_dump version 17.12 (Debian 17.12-1.pgdg13+1)
@@ -85,7 +85,12 @@ CREATE TABLE public.assessments (
     application_id uuid NOT NULL,
     source text NOT NULL,
     findings jsonb NOT NULL,
-    generated_at timestamp with time zone NOT NULL
+    generated_at timestamp with time zone NOT NULL,
+    fallback_reason text,
+    input_hash text DEFAULT ''::text NOT NULL,
+    input_tokens bigint,
+    model text,
+    output_tokens bigint
 );
 
 
@@ -335,10 +340,10 @@ CREATE UNIQUE INDEX ix_application_notes_legacy_note_ref ON public.application_n
 
 
 --
--- Name: ix_assessments_application_id; Type: INDEX; Schema: public; Owner: -
+-- Name: ix_assessments_application_id_generated_at; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX ix_assessments_application_id ON public.assessments USING btree (application_id);
+CREATE INDEX ix_assessments_application_id_generated_at ON public.assessments USING btree (application_id, generated_at);
 
 
 --
@@ -473,5 +478,5 @@ ALTER TABLE ONLY public.submissions
 -- PostgreSQL database dump complete
 --
 
-\unrestrict 8aYPL7BaDr4dwDWvxHYJnUrGfdHpuSNxpGmjgOk5fYddO6YaZKiTQLQGysYnrRi
+\unrestrict DTEeCE1Rf3fWaMSxDxRd4efc5OglaRq3maY3mGmVkwMQnk0VKBhbyETUsXdJegD
 
