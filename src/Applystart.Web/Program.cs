@@ -1,4 +1,5 @@
 using Applystart.Web.Features.Readiness;
+using Applystart.Web.Features.Submissions;
 using Applystart.Web.Features.Applications;
 using Applystart.Web.Features.Import;
 using Applystart.Web.Infrastructure;
@@ -17,6 +18,14 @@ builder.Services.AddScoped<ReadinessService>();
 builder.Services.AddSingleton<ImportPlanner>();
 builder.Services.AddScoped<ImportService>();
 builder.Services.AddScoped<HoldService>();
+builder.Services.Configure<PartnerOptions>(builder.Configuration.GetSection("Partner"));
+builder.Services.AddHttpClient<PartnerClient>((sp, c) =>
+{
+    var o = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<PartnerOptions>>().Value;
+    c.BaseAddress = new Uri(o.BaseUrl.TrimEnd('/') + "/");
+    c.Timeout = TimeSpan.FromSeconds(o.TimeoutSeconds);
+});
+builder.Services.AddScoped<SubmissionService>();
 builder.Services.Configure<ImportOptions>(builder.Configuration.GetSection("Import"));
 
 var app = builder.Build();
@@ -26,5 +35,6 @@ app.MapGet("/health", async (AppDbContext db, CancellationToken ct) =>
 
 app.MapImport();
 app.MapHolds();
+app.MapSubmissions();
 
 app.Run();
