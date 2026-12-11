@@ -1,3 +1,4 @@
+using Applystart.Web.Features.Programs;
 using Applystart.Web.Features.Readiness;
 using Applystart.Web.Features.Submissions;
 using Applystart.Web.Features.Applications;
@@ -26,6 +27,17 @@ builder.Services.AddHttpClient<PartnerClient>((sp, c) =>
     c.Timeout = TimeSpan.FromSeconds(o.TimeoutSeconds);
 });
 builder.Services.AddScoped<SubmissionService>();
+builder.Services.Configure<StudyQaOptions>(builder.Configuration.GetSection("StudyQa"));
+builder.Services.AddHttpClient<StudyQaClient>((sp, c) =>
+{
+    var o = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<StudyQaOptions>>().Value;
+    c.BaseAddress = new Uri(o.BaseUrl.TrimEnd('/') + "/");
+    c.Timeout = TimeSpan.FromSeconds(o.TimeoutSeconds);
+    c.DefaultRequestHeaders.UserAgent.ParseAdd("ApplystartExercise/1.0");     // generic: no personal details
+    c.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+    if (!string.IsNullOrWhiteSpace(o.ApiKey)) c.DefaultRequestHeaders.Add("X-Api-Key", o.ApiKey);
+});
+builder.Services.AddScoped<ProgramSyncService>();
 builder.Services.Configure<ImportOptions>(builder.Configuration.GetSection("Import"));
 
 var app = builder.Build();
@@ -36,5 +48,6 @@ app.MapGet("/health", async (AppDbContext db, CancellationToken ct) =>
 app.MapImport();
 app.MapHolds();
 app.MapSubmissions();
+app.MapPrograms();
 
 app.Run();

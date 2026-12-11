@@ -75,11 +75,14 @@ erDiagram
     }
     PROGRAM {
         uuid id PK
-        text external_id UK "id in the programs API"
+        text external_id UK "our stable key, e.g. seed:asu"
+        int study_qa_id UK "StudyQA university id, nullable"
+        text source_url "link back to StudyQA"
+        timestamptz synced_at
         text name
         text country
         date deadline "required"
-        text deadline_source "api or sample"
+        text deadline_source "Api, ApiEstimated or Sample"
     }
     PROGRAM_ALIAS {
         uuid id PK
@@ -221,7 +224,7 @@ An application is **Ready** only when **every blocking rule passes**. Only Ready
 | R6 | The record has no unresolved import issue (invalid date, conflicting identity). | Data we could not verify should not be sent. | "The import flagged this record. Resolve: *reason*." |
 | R7 | Staff have not placed the application **on hold**. | Notes can say "hold before sending", but free text cannot stop a send. A hold is a deliberate, structured staff decision with a required reason. | "On hold: *reason*. Clear the hold before sending." |
 
-Non-blocking **warnings** (shown, never block): the legacy "Target Deadline" differs from the program deadline; the program deadline is a sample date (`deadline_source = sample`); the tracker's legacy `Progress` value suggests missing documents (informational only, because it is free text).
+Non-blocking **warnings** (shown, never block): the legacy "Target Deadline" differs from the program deadline; the program deadline is a sample date or an API estimate (`deadline_source` is `Sample` or `ApiEstimated`, warning W2); the tracker's legacy `Progress` value suggests missing documents (informational only, because it is free text).
 
 What deliberately does **not** affect readiness:
 - **Free-text notes and the AI assessment.** Notes are free text and may be outdated or contradictory. The assessment helps staff judge, but they decide ([section 7](#7-application-assessment-ai-assisted)). A note saying "hold for a decision" will show in the assessment, not in the readiness result. To actually stop an application, staff set a **hold** (R7), which is structured, has a mandatory reason, and records who set it and when. The import never sets or clears holds, and re-importing keeps them.
@@ -375,10 +378,29 @@ Boundaries:
 
 ## 8. Program data and deadlines
 
-- **Source:** the StudyQA open API (worldwide universities and programs, no key needed at low volume) populates the program list. If it is unavailable or lacks a school in the export, the sync falls back to the Hipolabs universities list or a small committed seed file, so the app always has programs.
-- **Credentials:** read from environment variables or `dotnet user-secrets`; `.env` is git-ignored and only `.env.example` is committed.
-- **Deadlines:** use the API's deadline when it has one (`deadline_source = api`). Otherwise assign a **deterministic sample deadline** (`deadline_source = sample`), derived from the program id so it is stable across syncs. Sample deadlines are labelled in the UI and raise a non-blocking warning.
-- **Aliases:** `program_alias` maps the legacy spellings (`ASU`, `UW Seattle`, `Boston Univ.`...) to programs, which is how the import resolves them.
+**Source: the [StudyQA open API](https://studyqa.com/api/docs)** (worldwide universities and programmes, JSON, OpenAPI 3.1, free, no key needed at low volume). I chose it after comparing alternatives: Hipolabs lists names only (no deadlines), and College Scorecard is US-only and needs a key. StudyQA's terms ask for a link back to its page for each item, so every program stores `source_url` and the UI should show it.
+
+**What a "Program" is.** The legacy tracker's "School / Program" column names *universities* ("ASU", "UW Seattle"), so a `Program` here is a StudyQA **university**, not an individual degree. Each seeded program stores its StudyQA university id (`study_qa_id`), e.g. Arizona State University = 72841. `external_id` stays our own stable key (`seed:asu`), so re-seeding or importing never creates duplicates.
+
+**How deadlines work** (`POST /api/programs/sync`, one run at a time):
+
+| Situation | `deadline` | `deadline_source` | Readiness effect |
+|---|---|---|---|
+| StudyQA gives an `application_deadline` marked as a recurring estimate (almost all of them) | The nearest one **at least 30 days away** across the university's programmes | `ApiEstimated` | Warning W2: "estimated from last year's intake, confirm it" |
+| StudyQA gives a confirmed deadline | Same | `Api` | None |
+| StudyQA publishes none (or the call fails) | The existing deadline is **kept**, never wiped | `Sample` (the seeded placeholder) | Warning W2: "sample date" |
+
+Why "at least 30 days away": the first live run picked 2026-12-15 (four days out) for most schools, because *some* programme there closes soon. That is not a realistic target and would flip applications to "deadline passed" within days, so `StudyQa:MinLeadDays` (default 30) skips imminent dates. It remains a proxy: the nearest intake of *any* programme at the university, not the student's own programme. The tracker's own target date is kept as `legacy_target_deadline`, and warning W1 flags when it differs.
+
+**Behaviour you can rely on**
+- Whenever a deadline changes, readiness is recomputed for the affected applications immediately (a passed deadline fails R3).
+- Idempotent: a second sync reports `Unchanged`.
+- Rate-limit aware: the free tier allows 60 requests an hour per IP and a sync uses 12 (two per university). On HTTP 429 the run stops, keeps what it already saved, and reports `RateLimited` and `Skipped` per program instead of failing.
+- Offline-safe: the seed (six programs, with aliases and sample deadlines) means the app and the import work without the API.
+- **Credentials:** none needed. If you request a higher-limit key from StudyQA, set `StudyQa__ApiKey` via `dotnet user-secrets` or an environment variable (see `.env.example`). It is sent as `X-Api-Key` and never committed.
+- Aliases: `program_alias` maps legacy spellings (`ASU`, `UW Seattle`, `Boston Univ.`) to programs. `UW` is deliberately mapped to two programs, so it is reported as ambiguous.
+
+`GET /api/programs` lists programs with deadline, source and the StudyQA link.
 
 ## 9. Database report
 

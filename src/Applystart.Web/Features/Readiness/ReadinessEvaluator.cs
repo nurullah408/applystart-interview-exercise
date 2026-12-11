@@ -7,7 +7,7 @@ public sealed class ReadinessEvaluator(IEnumerable<IReadinessRule> rules)
     [
         new ApplicantIdentifiedRule(), new ProgramResolvedRule(), new DeadlineNotPassedRule(),
         new HasFileRule(), new NoMissingFilesRule(), new NoImportIssuesRule(), new NotOnHoldRule(),
-        new TargetDeadlineMismatchWarning(), new SampleDeadlineWarning(),
+        new TargetDeadlineMismatchWarning(), new UnconfirmedDeadlineWarning(),
     ];
 
     private readonly IReadOnlyList<IReadinessRule> _rules = rules.ToList();
