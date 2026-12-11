@@ -7,6 +7,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Anthropic" Version="13.20.0" />
     <PackageReference Include="ClosedXML" Version="0.105.1" />
     <PackageReference Include="EFCore.NamingConventions" Version="10.0.1" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16">
@@ -15,6 +16,16 @@
     </PackageReference>
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.16" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Applystart.Web.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The report SQL lives in db/ (single source of truth, also quoted in the README) and is embedded here. -->
+    <EmbeddedResource Include="..\..\db\report_programs.sql" LogicalName="report_programs.sql" />
+    <EmbeddedResource Include="..\..\db\report_applicants.sql" LogicalName="report_applicants.sql" />
   </ItemGroup>
 
 </Project>

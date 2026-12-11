@@ -1,7 +1,9 @@
 using Applystart.Web.Features.Programs;
 using Applystart.Web.Features.Readiness;
+using Applystart.Web.Features.Reports;
 using Applystart.Web.Features.Submissions;
 using Applystart.Web.Features.Applications;
+using Applystart.Web.Features.Assessment;
 using Applystart.Web.Features.Import;
 using Applystart.Web.Infrastructure;
 using Microsoft.EntityFrameworkCore;
@@ -38,6 +40,14 @@ builder.Services.AddHttpClient<StudyQaClient>((sp, c) =>
     if (!string.IsNullOrWhiteSpace(o.ApiKey)) c.DefaultRequestHeaders.Add("X-Api-Key", o.ApiKey);
 });
 builder.Services.AddScoped<ProgramSyncService>();
+builder.Services.AddScoped<ReportService>();
+builder.Services.Configure<AssessmentOptions>(builder.Configuration.GetSection("Assessment"));
+builder.Services.AddSingleton<ClaudeAssessmentProvider>();
+builder.Services.AddSingleton<RuleBasedAssessmentProvider>();
+builder.Services.AddScoped(sp => new AssessmentService(
+    sp.GetRequiredService<AppDbContext>(), sp.GetRequiredService<ClaudeAssessmentProvider>(),
+    sp.GetRequiredService<RuleBasedAssessmentProvider>(),
+    sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<AssessmentOptions>>(), sp.GetRequiredService<TimeProvider>()));
 builder.Services.Configure<ImportOptions>(builder.Configuration.GetSection("Import"));
 
 var app = builder.Build();
@@ -49,5 +59,7 @@ app.MapImport();
 app.MapHolds();
 app.MapSubmissions();
 app.MapPrograms();
+app.MapReports();
+app.MapAssessments();
 
 app.Run();
