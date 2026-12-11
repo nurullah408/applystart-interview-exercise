@@ -2,7 +2,7 @@ namespace Applystart.Web.Domain;
 
 public enum SubmissionStatus { NotSubmitted, Submitting, Accepted, RejectedByPartner, Unconfirmed, Failed }
 public enum SubmissionOutcome { Accepted, Rejected, TimedOut, Error }
-public enum ImportIssueKind { Merged, Rejected, Unresolved, OrphanNote }
+public enum ImportIssueKind { Merged, Rejected, Unresolved, OrphanNote, OrphanFile }
 public enum DeadlineSource { Api, Sample }
 public enum AssessmentSource { Claude, Rules }
 
@@ -48,6 +48,12 @@ public class StudentApplication
     public string? LegacyProgress { get; set; }
     public string? LeadSource { get; set; }
     public SubmissionStatus SubmissionStatus { get; set; } = SubmissionStatus.NotSubmitted;
+    /// Structured staff decision to stop an application going out (e.g. student deciding whether to defer).
+    /// Set and cleared by staff only; the import never touches it. Blocks readiness (R7).
+    public bool OnHold { get; set; }
+    public string? HoldReason { get; set; }
+    public string? HoldSetBy { get; set; }
+    public DateTimeOffset? HoldSetAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public ReadinessResult? Readiness { get; set; }
@@ -116,6 +122,8 @@ public class ImportRun
     public DateTimeOffset StartedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? FinishedAt { get; set; }
     public int Imported { get; set; }
+    public int Updated { get; set; }
+    public int Unchanged { get; set; }
     public int Merged { get; set; }
     public int Rejected { get; set; }
     public int Unresolved { get; set; }

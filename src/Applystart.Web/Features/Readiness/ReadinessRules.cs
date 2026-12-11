@@ -59,6 +59,13 @@ public sealed class NoImportIssuesRule() : ReadinessRule("R6", "No unresolved im
             : Fail($"The import flagged this record. Resolve: {string.Join("; ", i.UnresolvedIssues)}");
 }
 
+/// R7: staff placed the application on hold. A structured, deliberate decision, unlike free-text notes.
+public sealed class NotOnHoldRule() : ReadinessRule("R7", "Application is not on hold")
+{
+    public override RuleResult Evaluate(ReadinessInput i) =>
+        i.OnHold ? Fail($"On hold: {i.HoldReason}. Clear the hold before sending.") : Pass();
+}
+
 /// W1 (non-blocking): the spreadsheet's target date disagrees with the program deadline.
 public sealed class TargetDeadlineMismatchWarning() : ReadinessRule("W1", "Legacy target matches program deadline", RuleSeverity.Warning)
 {

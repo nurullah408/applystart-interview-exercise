@@ -1,4 +1,6 @@
 using Applystart.Web.Features.Readiness;
+using Applystart.Web.Features.Applications;
+using Applystart.Web.Features.Import;
 using Applystart.Web.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 
@@ -7,13 +9,22 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddDbContext<AppDbContext>(o =>
     o.UseNpgsql(builder.Configuration.GetConnectionString("Default")).UseSnakeCaseNamingConvention());
 
+builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(_ => new ReadinessEvaluator()); // explicit: the default rule set, never an empty one
 builder.Services.AddScoped<ReadinessService>();
+
+builder.Services.AddSingleton<ImportPlanner>();
+builder.Services.AddScoped<ImportService>();
+builder.Services.AddScoped<HoldService>();
+builder.Services.Configure<ImportOptions>(builder.Configuration.GetSection("Import"));
 
 var app = builder.Build();
 
 app.MapGet("/health", async (AppDbContext db, CancellationToken ct) =>
     await db.Database.CanConnectAsync(ct) ? Results.Ok(new { status = "ok" }) : Results.StatusCode(503));
+
+app.MapImport();
+app.MapHolds();
 
 app.Run();

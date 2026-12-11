@@ -262,9 +262,17 @@ namespace Applystart.Web.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("started_at");
 
+                    b.Property<int>("Unchanged")
+                        .HasColumnType("integer")
+                        .HasColumnName("unchanged");
+
                     b.Property<int>("Unresolved")
                         .HasColumnType("integer")
                         .HasColumnName("unresolved");
+
+                    b.Property<int>("Updated")
+                        .HasColumnType("integer")
+                        .HasColumnName("updated");
 
                     b.HasKey("Id")
                         .HasName("pk_import_runs");
@@ -331,12 +339,9 @@ namespace Applystart.Web.Infrastructure.Migrations
                     b.HasKey("Id")
                         .HasName("pk_program_aliases");
 
-                    b.HasIndex("Alias")
+                    b.HasIndex("ProgramId", "Alias")
                         .IsUnique()
-                        .HasDatabaseName("ix_program_aliases_alias");
-
-                    b.HasIndex("ProgramId")
-                        .HasDatabaseName("ix_program_aliases_program_id");
+                        .HasDatabaseName("ix_program_aliases_program_id_alias");
 
                     b.ToTable("program_aliases", (string)null);
                 });
@@ -381,6 +386,18 @@ namespace Applystart.Web.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<string>("HoldReason")
+                        .HasColumnType("text")
+                        .HasColumnName("hold_reason");
+
+                    b.Property<DateTimeOffset?>("HoldSetAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("hold_set_at");
+
+                    b.Property<string>("HoldSetBy")
+                        .HasColumnType("text")
+                        .HasColumnName("hold_set_by");
+
                     b.Property<string>("LeadSource")
                         .HasColumnType("text")
                         .HasColumnName("lead_source");
@@ -397,6 +414,10 @@ namespace Applystart.Web.Infrastructure.Migrations
                     b.Property<DateOnly?>("LegacyTargetDeadline")
                         .HasColumnType("date")
                         .HasColumnName("legacy_target_deadline");
+
+                    b.Property<bool>("OnHold")
+                        .HasColumnType("boolean")
+                        .HasColumnName("on_hold");
 
                     b.Property<Guid?>("ProgramId")
                         .HasColumnType("uuid")

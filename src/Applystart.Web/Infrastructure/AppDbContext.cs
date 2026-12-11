@@ -35,7 +35,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasIndex(x => x.ExternalId).IsUnique();
             e.HasMany(x => x.Aliases).WithOne().HasForeignKey(a => a.ProgramId).OnDelete(DeleteBehavior.Cascade);
         });
-        m.Entity<ProgramAlias>().HasIndex(x => x.Alias).IsUnique();
+        // Unique per program, NOT globally: an alias that maps to several programs (e.g. "uw") is ambiguous, never guessed.
+        m.Entity<ProgramAlias>().HasIndex(x => new { x.ProgramId, x.Alias }).IsUnique();
 
         m.Entity<StudentApplication>(e =>
         {

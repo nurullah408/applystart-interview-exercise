@@ -6,7 +6,7 @@ public sealed class ReadinessEvaluator(IEnumerable<IReadinessRule> rules)
     public static IReadOnlyList<IReadinessRule> DefaultRules { get; } =
     [
         new ApplicantIdentifiedRule(), new ProgramResolvedRule(), new DeadlineNotPassedRule(),
-        new HasFileRule(), new NoMissingFilesRule(), new NoImportIssuesRule(),
+        new HasFileRule(), new NoMissingFilesRule(), new NoImportIssuesRule(), new NotOnHoldRule(),
         new TargetDeadlineMismatchWarning(), new SampleDeadlineWarning(),
     ];
 
