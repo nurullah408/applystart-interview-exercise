@@ -84,7 +84,7 @@ erDiagram
     PROGRAM_ALIAS {
         uuid id PK
         uuid program_id FK
-        text alias UK "normalised, e.g. asu"
+        text alias "normalised; unique per program"
     }
     STUDENT_APPLICATION {
         uuid id PK
@@ -96,6 +96,10 @@ erDiagram
         text legacy_progress "informational only"
         text lead_source
         text submission_status "NotSubmitted, Submitting, Accepted, ..."
+        bool on_hold "staff-set, blocks readiness (R7)"
+        text hold_reason "required when on hold"
+        text hold_set_by "staff initials"
+        timestamptz hold_set_at
         timestamptz created_at
         timestamptz updated_at
     }
@@ -215,11 +219,12 @@ An application is **Ready** only when **every blocking rule passes**. Only Ready
 | R4 | At least one attached file is present on disk. | The partner expects documents. A filename in the tracker is not a file. | "No documents on file. Obtain the missing file." |
 | R5 | All files listed in the tracker are present (no missing file). | A partial package should not go out silently. | "File X is listed but missing." |
 | R6 | The record has no unresolved import issue (invalid date, conflicting identity). | Data we could not verify should not be sent. | "The import flagged this record. Resolve: *reason*." |
+| R7 | Staff have not placed the application **on hold**. | Notes can say "hold before sending", but free text cannot stop a send. A hold is a deliberate, structured staff decision with a required reason. | "On hold: *reason*. Clear the hold before sending." |
 
 Non-blocking **warnings** (shown, never block): the legacy "Target Deadline" differs from the program deadline; the program deadline is a sample date (`deadline_source = sample`); the tracker's legacy `Progress` value suggests missing documents (informational only, because it is free text).
 
 What deliberately does **not** affect readiness:
-- **Notes and the AI assessment.** Notes are free text and may be outdated or contradictory. The assessment helps staff judge, but they decide ([section 7](#7-application-assessment-ai-assisted)). A note saying "hold for a decision" will show in the assessment, not in the readiness result.
+- **Free-text notes and the AI assessment.** Notes are free text and may be outdated or contradictory. The assessment helps staff judge, but they decide ([section 7](#7-application-assessment-ai-assisted)). A note saying "hold for a decision" will show in the assessment, not in the readiness result. To actually stop an application, staff set a **hold** (R7), which is structured, has a mandatory reason, and records who set it and when. The import never sets or clears holds, and re-importing keeps them.
 - The legacy `Progress` label.
 
 ```mermaid
@@ -236,7 +241,9 @@ flowchart TD
     R5 -- no --> NR
     R5 -- yes --> R6{R6 no import issue?}
     R6 -- no --> NR
-    R6 -- yes --> READY[Ready]
+    R6 -- yes --> R7{R7 not on hold?}
+    R7 -- no --> NR
+    R7 -- yes --> READY[Ready]
 ```
 
 The evaluator does not stop at the first failure. It runs all rules and returns every reason, so staff can fix everything in one pass.
@@ -390,7 +397,27 @@ The SQL queries will be added here once the schema is final (*TBD*).
 
 ## 12. Import results
 
-*TBD:* counts of imported, merged, rejected and unresolved records from the first real import.
+Source: `data/legacy/Applystart_Synthetic_Legacy_Export.xlsx` (16 tracker rows, 22 notes, 15 file references, 15 PDFs in `files/`). The first import on an empty database reports:
+
+| Outcome | Count | Records |
+|---|---|---|
+| **Imported** | 13 applications (12 applicants, 20 notes, 15 file rows of which 14 are present) | A-1001 to A-1011, A-1013, A-1014 |
+| **Merged** | 2 duplicate rows | A-1003 (repeated row) and `a-1001` (same case, different casing and refs) |
+| **Rejected** | 1 row | A-1012 (no student identity). Its note N-19 and file `A-1012.pdf` are reported as orphans |
+| **Unresolved** | 4 records | A-1009 (`UW` is ambiguous), A-1011 (invalid date 2027-02-30), notes N-19 and N-22 (no importable application) |
+
+Running the import a second time reports **0 imported, 0 updated, 13 unchanged**. *Merged*, *rejected* and *unresolved* describe the source file, so they repeat on every run. Only *imported* and *updated* measure change.
+
+Readiness after import (checked automatically): **9 ready, 4 not ready**.
+
+| Application | Blockers |
+|---|---|
+| A-1008 | R4, R5: its only file is not in the export folder |
+| A-1009 | R2, R6: program unclear |
+| A-1010 | R1: no email |
+| A-1011 | R6: invalid date flagged by the import |
+
+Reproduce: `curl -X POST http://localhost:5181/api/import/bundled` or run the integration tests (`dotnet test`), which assert these numbers.
 
 ## 13. AI assistants used
 
