@@ -19,6 +19,7 @@ A small staff web app that replaces the Excel application tracker. Staff can imp
 12. [Import results](#12-import-results) (TBD)
 13. [AI assistants used](#13-ai-assistants-used) (TBD)
 14. [Spend](#14-spend) (TBD)
+15. [To do](#15-to-do)
 
 ## 1. Scope and stack
 
@@ -27,7 +28,7 @@ A small staff web app that replaces the Excel application tracker. Staff can imp
 | Backend | ASP.NET Core (C#, .NET 10), minimal API |
 | Database | PostgreSQL (Docker Compose) |
 | Data access | Entity Framework Core (Npgsql provider), code-first migrations |
-| Front end | React + Vite + TypeScript (SPA) |
+| Front end | React + Vite + TypeScript (SPA), Tailwind CSS v4 and shadcn/ui, with a design system in `web/src/styles/` |
 | Partner simulator | Separate ASP.NET Core process with its own port, no shared code or database with the web app |
 | Assessment | Claude API with a rule-based fallback |
 | Program data | StudyQA public API (fallback sources in [section 8](#8-program-data-and-deadlines)) |
@@ -532,7 +533,39 @@ Result: 12 applicants. Eight are `all_ready`: S-001 to S-006, S-011 and S-012. F
 
 ## 10. Running the system
 
-*TBD:* prerequisites, `docker compose up`, starting the web app, partner listener and SPA, how to try the workflow end to end.
+Three processes plus the database: the staff API (5181), the partner listener (5159), the React app (5173) and PostgreSQL (5433).
+
+**Prerequisites:** .NET SDK 10, Docker, and **Node 22 LTS** (Node 20.19 or newer works; `web/package.json` enforces it). Copy `.env.example` to `.env` if you want to change the database defaults; the defaults work as they are.
+
+```bash
+# 1. Database (host port 5433, so it does not clash with a local Postgres on 5432)
+docker compose up -d db
+
+# 2. Create / update the schema (EF Core migrations; the app does not migrate on start)
+dotnet tool restore
+ASPNETCORE_ENVIRONMENT=Development dotnet ef database update --project src/Applystart.Web
+
+# 3. Staff API on http://localhost:5181
+ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/Applystart.Web
+
+# 4. Partner listener on http://localhost:5159 (a separate process, as in the brief)
+dotnet run --project src/Applystart.Partner
+
+# 5. Staff UI on http://localhost:5173 (proxies /api to the staff API)
+cd web && npm install && npm run dev
+```
+
+Open http://localhost:5173. The browser only talks to the staff API; the API calls the partner listener, never the browser.
+
+**Try the workflow end to end**
+1. **Import** > "Import the bundled export". Expect 13 imported, 2 merged, 1 rejected, 4 unresolved, and the list of what needs a person. Run it again: everything is unchanged.
+2. **Applications**: 9 Ready, 4 Not ready. Open A-1009 or A-1008 to see the readiness reasons; open A-1013 to see a Ready application with a "Hold" note.
+3. On a Ready application, **Send to partner**. Use "Simulate partner behaviour" to see a rejection, a slow answer, a duplicate, and a timeout (no answer: status Unconfirmed, retry reuses the same request key). Each attempt appears in the history.
+4. **Hold**: place A-1013 on hold and watch it become Not ready (R7), then remove the hold.
+5. **Get assessment** on A-1002 (the two sponsor-letter notes disagree) or A-1001 (a transcript reported incomplete, then replaced). Without a Claude credential this is the labelled rule-based summary; see section 7.
+6. **Programs**: sync deadlines from StudyQA (about 12 calls, 60 per hour allowed). **Report**: the same numbers as section 9.
+
+**Tests:** `dotnet test` (the database tests use a throwaway database on the same Postgres and skip themselves if it is not running). Front end: `cd web && npm run build` type-checks and builds; `npm run lint` runs oxlint.
 
 ## 11. Release, rollback and health checks
 
@@ -569,3 +602,72 @@ Reproduce: `curl -X POST http://localhost:5181/api/import/bundled` or run the in
 ## 14. Spend
 
 *TBD.* Nothing has been spent on the Claude API so far. The assessment stores `input_tokens` and `output_tokens` on every Claude result, so the real figures will come from the `assessments` table once the live integration is run (see the status note in section 7).
+
+## 15. To do
+
+### Front end
+
+**Done: Tailwind, shadcn/ui and a design system in separate CSS files.** The staff UI (`web/`) uses Tailwind CSS v4 and shadcn/ui components (Button, Card, Badge, Alert, Table, Tabs, Select, Input, Textarea, Label, Skeleton, Tooltip, Sonner toasts) with lucide icons. It has an app shell with a top bar, stat cards on the Applications page that double as filters, an alert-based readiness explanation, a notes timeline, skeleton loading states and toasts for results. The API wrapper in `src/api.ts` is unchanged.
+
+The design system lives in `web/src/styles/`, one concern per file, and components use only semantic tokens (`bg-success-soft`, `text-danger-ink`, `border-advisory`), never colour values. A check that no hex value appears in any `.ts` or `.tsx` file passes.
+
+```
+web/src/styles/
+  index.css        # imports the files below in order, plus Tailwind and the self-hosted fonts
+  tokens.css       # the ONLY file with raw values: palette, status colours, fonts, radius, shadows
+  theme.css        # semantic tokens (primary, destructive, success, warning, info, advisory) and the shadcn/Tailwind mapping
+  base.css         # element defaults: body, headings, links, visible focus ring, reduced motion
+  components.css   # shared patterns that are not a shadcn component: advisory frame, note timeline, anchor flash
+```
+
+Colours come from applystart.com's published stylesheet (read on 2026-12-11; re-check if the site changes). How they are used:
+
+| Token | Value | Use here |
+|---|---|---|
+| brand coral | `#ff5a60` | **Accent only**: brand mark, active navigation underline, focus ring, selected filter card |
+| coral dark | `#c42a33` | Links (5.6:1 on white) |
+| slate | `#3b3e55` | Text, **primary buttons** (white on it is 10.5:1) |
+| slate deep | `#2c2f42` | Top bar |
+| page / card / border | `#f7f5f2` / `#ffffff` / `#e5e5e5` | Backgrounds and rules |
+| success `#3eb75e`, warning `#ff8f3c`, danger `#ff0003`, info `#1ba2db` | | Solid colour for borders and icons only. Badges and alerts use a pale tint with dark text of the same hue |
+| purple | `#8e56ff` | The advisory assessment panel (dashed frame), so it never looks like a readiness result |
+
+Fonts are Ubuntu (headings) and Open Sans (body), self-hosted through `@fontsource`, with system fonts as the fallback.
+
+Decisions that came from the brand colours:
+- **Brand coral is not used for errors, and not for small text or primary buttons.** White on coral is only 3.05:1, white on the site's green 2.58:1 and on its orange 2.27:1, all below the 4.5:1 WCAG AA asks for. So primary buttons are slate, coral is an accent, and status badges are tinted with dark text. Every foreground and background pair actually used is 4.8:1 or better.
+- Colour is never the only signal: every status has an icon and a word.
+- The site's logo and images are not copied; only colour and type tokens are.
+
+**Still to do:**
+
+**UX problems found in the first review of the new UI** (these come first, because they undercut the point of the front end):
+
+- [ ] **The Import page does not show enough for a person to act on.** The "Needs a person" table identifies each problem only by a bare reference such as `A-1009`, with the sheet and row number. Staff cannot tell who that is without opening the application or the spreadsheet. Each row should show what a person needs in order to decide:
+  - the **student's name and email**, the **program** it was meant for, and the **case reference as a link** to the application page, whenever the record exists;
+  - a plain-language **problem and next step** in place of the sheet and row number, with the sheet and row kept as small secondary text for finding it in the spreadsheet;
+  - for records that have **no application to link to**, the source data instead: the rejected row's raw values (A-1012 has no identity at all), and for an orphan note its **note text, author and time**, plus which case it claimed to belong to (N-19 points at the rejected A-1012; N-22 points at A-1099, which does not exist). The orphan file `A-1012.pdf` needs the same treatment;
+  - issues **grouped by kind** (Merged, Rejected, Unresolved, Orphans) with a count per group and a one-line explanation of what each kind means, so "Merged" is not mistaken for a problem to fix;
+  - the same name and email on the **readiness-after-import** table.
+  The API has to supply this: `ImportIssueDto` currently carries only `sheet`, `row`, `subjectRef`, `kind` and `reason`, so it needs to be enriched with the applicant name, email, program and application id (looked up from the case reference), and the source-row values or note text for unmatched records.
+- [ ] **Navigation should be a sidebar, not a header bar.** Replace the top navigation with a persistent left sidebar (shadcn's `Sidebar` component): the brand at the top, the four sections with icons, and the current page highlighted. It should collapse to icons on narrow screens and open as a drawer on mobile, and keep the keyboard and screen-reader behaviour of the current links. A small count next to Applications (for example the number not ready) would let staff see what needs attention from any page. The top of the content area can then hold the page title and its actions.
+- [ ] **Check the other pages for the same fault**: anywhere the UI shows a reference (`A-xxxx`, `N-xx`, `S-xxx`) on its own, it should also show the person or text it refers to. Likely candidates are the readiness reasons, the submission history and the report's applicant detail.
+
+- [ ] **TanStack Router** in place of `react-router-dom`, with typed routes for `/applications`, `/applications/$id`, `/import`, `/programs` and `/report`. Put the list filter and search in typed search params so a filtered view can be linked to.
+- [ ] **TanStack Query** in place of `useLoad`. One query key per resource (`applications`, `application(id)`, `assessment(id)`, `submissions(id)`, `programs`, `report`, `import/latest`). After a hold, a submit or an import, **invalidate** the affected keys instead of the manual `reload` calls. The assessment panel must still refetch when the record changes, since a stored assessment can become out of date (`isCurrent`). The slow calls (timeout-mode submit, program sync, assessment) become mutations with a pending state.
+- [ ] **Zustand** as the global store for **authentication** state (current user, role and token, plus sign-in and sign-out). The router reads it to protect routes, and the API wrapper reads it to attach credentials and to clear the session on a 401. Server data stays in TanStack Query, not in the store.
+
+### Authentication does not exist yet
+
+The Zustand store needs something to authenticate against, and the staff API currently has **no authentication at all**: anyone who can reach port 5181 can import, hold and send. That is acceptable only for a local exercise. Before the store is useful, decide and build:
+
+- [ ] How staff sign in (for example ASP.NET Core Identity with cookies, or OIDC against the company's identity provider) and which endpoints require it. Everything under `/api` except `/health` should.
+- [ ] Who did what: the hold form currently asks for initials as free text. With sign-in, `hold_set_by` and the submission record should come from the signed-in user, not from a text box.
+- [ ] Roles, if needed (for example, only some staff may send to the partner).
+- [ ] Keep tokens out of `localStorage` if possible (prefer an HTTP-only cookie), and never commit credentials.
+
+### Smaller follow-ups
+
+- [ ] Serve the built SPA from the staff API for release (`web/dist`), with unknown `/api/...` paths returning 404 rather than the SPA page. See section 11.
+- [ ] A component or end-to-end test pass on the UI (it currently has type-checking and lint only).
+- [ ] Run the live Claude assessment and record the real token counts and cost. See section 7 and section 14.
