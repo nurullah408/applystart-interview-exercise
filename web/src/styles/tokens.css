@@ -1,0 +1,36 @@
+/* 1. TOKENS: the raw palette and scales. The ONLY file that contains colour values.
+   Brand values come from applystart.com's published stylesheet (coral #ff5a60, slate #3b3e55, status colours).
+   Components never use these directly; they use the semantic names in theme.css. */
+:root {
+  /* brand */
+  --brand-coral: #ff5a60;
+  --brand-coral-dark: #c42a33;        /* coral darkened to 5.6:1 on white, for text and links */
+  --brand-slate: #3b3e55;
+  --brand-slate-deep: #2c2f42;
+  --brand-purple: #8e56ff;
+
+  /* neutrals (from the site: --color-lighten01/04, --color-border) */
+  --neutral-0: #ffffff;
+  --neutral-50: #f7f5f2;
+  --neutral-100: #f0f4f5;
+  --neutral-200: #e5e5e5;
+  --neutral-300: #d4d6e3;
+  --neutral-500: #5f6378;             /* muted text: 5.9:1 on white */
+
+  /* status: solid (borders, icons, bars) + tinted surface + readable text on that surface (all >= 5.8:1) */
+  --success-solid: #3eb75e;  --success-surface: #e3f5e8;  --success-text: #1b6a33;
+  --warning-solid: #ff8f3c;  --warning-surface: #fff0e0;  --warning-text: #8a4600;
+  --danger-solid:  #ff0003;  --danger-surface:  #ffe6e6;  --danger-text:  #b00002;
+  --info-solid:    #1ba2db;  --info-surface:    #e1f3fb;  --info-text:    #0c5a7d;
+  --advisory-solid: var(--brand-purple); --advisory-surface: #f2ecff; --advisory-text: #5b2fc4;
+
+  /* type: Ubuntu for headings, Open Sans for body (both self-hosted via @fontsource) */
+  --font-heading: 'Ubuntu', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-body: 'Open Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* shape and depth */
+  --radius-base: 0.625rem;
+  --shadow-card: 0 1px 2px rgb(44 47 66 / 0.06), 0 1px 3px rgb(44 47 66 / 0.08);
+  --shadow-raised: 0 4px 14px rgb(44 47 66 / 0.12);
+}
