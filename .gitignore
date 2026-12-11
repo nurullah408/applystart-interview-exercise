@@ -1,0 +1,13 @@
+.env
+*.user
+bin/
+obj/
+.vs/
+.idea/
+node_modules/
+dist/
+web/dist/
+storage/
+*.log
+appsettings.*.local.json
+secrets.json

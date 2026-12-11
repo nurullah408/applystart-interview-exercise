@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Applystart.Partner/Applystart.Partner.csproj" />
+    <Project Path="src/Applystart.Web.Tests/Applystart.Web.Tests.csproj" />
+    <Project Path="src/Applystart.Web/Applystart.Web.csproj" />
+  </Folder>
+</Solution>
