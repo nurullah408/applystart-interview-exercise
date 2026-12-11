@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict XgCy2L68iLDh4ha6jQ2KjdFRnrIMQ90Q14tAot895Lk6EkdTlTSNvh7zJOhB4tt
+\restrict aWiUF5taIHlpOnr6kQFje9KwADfv9ermrO1vOawUkPaOPjkcvdQnA4NbOawJHs5
 
 -- Dumped from database version 17.12 (Debian 17.12-1.pgdg13+1)
 -- Dumped by pg_dump version 17.12 (Debian 17.12-1.pgdg13+1)
@@ -117,7 +117,9 @@ CREATE TABLE public.import_runs (
     imported integer NOT NULL,
     merged integer NOT NULL,
     rejected integer NOT NULL,
-    unresolved integer NOT NULL
+    unresolved integer NOT NULL,
+    unchanged integer DEFAULT 0 NOT NULL,
+    updated integer DEFAULT 0 NOT NULL
 );
 
 
@@ -173,7 +175,11 @@ CREATE TABLE public.student_applications (
     lead_source text,
     submission_status text NOT NULL,
     created_at timestamp with time zone NOT NULL,
-    updated_at timestamp with time zone NOT NULL
+    updated_at timestamp with time zone NOT NULL,
+    hold_reason text,
+    hold_set_at timestamp with time zone,
+    hold_set_by text,
+    on_hold boolean DEFAULT false NOT NULL
 );
 
 
@@ -340,17 +346,10 @@ CREATE INDEX ix_import_issues_import_run_id ON public.import_issues USING btree 
 
 
 --
--- Name: ix_program_aliases_alias; Type: INDEX; Schema: public; Owner: -
+-- Name: ix_program_aliases_program_id_alias; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE UNIQUE INDEX ix_program_aliases_alias ON public.program_aliases USING btree (alias);
-
-
---
--- Name: ix_program_aliases_program_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX ix_program_aliases_program_id ON public.program_aliases USING btree (program_id);
+CREATE UNIQUE INDEX ix_program_aliases_program_id_alias ON public.program_aliases USING btree (program_id, alias);
 
 
 --
@@ -464,5 +463,5 @@ ALTER TABLE ONLY public.submissions
 -- PostgreSQL database dump complete
 --
 
-\unrestrict XgCy2L68iLDh4ha6jQ2KjdFRnrIMQ90Q14tAot895Lk6EkdTlTSNvh7zJOhB4tt
+\unrestrict aWiUF5taIHlpOnr6kQFje9KwADfv9ermrO1vOawUkPaOPjkcvdQnA4NbOawJHs5
 
