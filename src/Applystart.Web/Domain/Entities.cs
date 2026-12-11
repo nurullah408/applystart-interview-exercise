@@ -3,7 +3,7 @@ namespace Applystart.Web.Domain;
 public enum SubmissionStatus { NotSubmitted, Submitting, Accepted, RejectedByPartner, Unconfirmed, Failed }
 public enum SubmissionOutcome { Accepted, Rejected, TimedOut, Error }
 public enum ImportIssueKind { Merged, Rejected, Unresolved, OrphanNote, OrphanFile }
-public enum DeadlineSource { Api, Sample }
+public enum DeadlineSource { Api, ApiEstimated, Sample }
 public enum AssessmentSource { Claude, Rules }
 
 public class Applicant
@@ -25,6 +25,11 @@ public class Program
     public string? Country { get; set; }
     public DateOnly Deadline { get; set; }
     public DeadlineSource DeadlineSource { get; set; }
+    /// StudyQA university id this program was matched to (null if not linked).
+    public int? StudyQaId { get; set; }
+    /// Link back to the StudyQA page (their terms ask for attribution).
+    public string? SourceUrl { get; set; }
+    public DateTimeOffset? SyncedAt { get; set; }
     public List<ProgramAlias> Aliases { get; set; } = [];
 }
 

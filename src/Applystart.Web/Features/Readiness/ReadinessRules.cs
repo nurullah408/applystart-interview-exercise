@@ -75,11 +75,13 @@ public sealed class TargetDeadlineMismatchWarning() : ReadinessRule("W1", "Legac
             : Pass();
 }
 
-/// W2 (non-blocking): the program deadline is a placeholder, not from the program source.
-public sealed class SampleDeadlineWarning() : ReadinessRule("W2", "Program deadline comes from the API", RuleSeverity.Warning)
+/// W2 (non-blocking): the program deadline is not confirmed by the program itself.
+public sealed class UnconfirmedDeadlineWarning() : ReadinessRule("W2", "Program deadline is confirmed", RuleSeverity.Warning)
 {
-    public override RuleResult Evaluate(ReadinessInput i) =>
-        i.DeadlineSource == Domain.DeadlineSource.Sample
-            ? Fail("The program deadline is a sample date, not confirmed by the program source.")
-            : Pass();
+    public override RuleResult Evaluate(ReadinessInput i) => i.DeadlineSource switch
+    {
+        Domain.DeadlineSource.Sample => Fail("The program deadline is a sample date, not confirmed by the program source."),
+        Domain.DeadlineSource.ApiEstimated => Fail("The program deadline is estimated from last year's published intake. Confirm it with the program."),
+        _ => Pass(),
+    };
 }

@@ -41,8 +41,8 @@ public sealed class ImportService(
         var legacy = XlsxLegacyReader.Read(buffer);
 
         var diskFiles = Directory.Exists(filesDir)
-            ? Directory.GetFiles(filesDir).ToDictionary(Path.GetFileName, p => p, StringComparer.OrdinalIgnoreCase)!
-            : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)!;
+            ? Directory.GetFiles(filesDir).ToDictionary(p => Path.GetFileName(p)!, p => p, StringComparer.OrdinalIgnoreCase)
+            : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
 

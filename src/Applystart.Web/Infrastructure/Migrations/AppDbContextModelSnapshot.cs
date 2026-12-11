@@ -310,12 +310,28 @@ namespace Applystart.Web.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("name");
 
+                    b.Property<string>("SourceUrl")
+                        .HasColumnType("text")
+                        .HasColumnName("source_url");
+
+                    b.Property<int?>("StudyQaId")
+                        .HasColumnType("integer")
+                        .HasColumnName("study_qa_id");
+
+                    b.Property<DateTimeOffset?>("SyncedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("synced_at");
+
                     b.HasKey("Id")
                         .HasName("pk_programs");
 
                     b.HasIndex("ExternalId")
                         .IsUnique()
                         .HasDatabaseName("ix_programs_external_id");
+
+                    b.HasIndex("StudyQaId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_programs_study_qa_id");
 
                     b.ToTable("programs", (string)null);
                 });

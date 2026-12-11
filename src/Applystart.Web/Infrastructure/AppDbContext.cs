@@ -33,6 +33,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         m.Entity<Domain.Program>(e =>
         {
             e.HasIndex(x => x.ExternalId).IsUnique();
+            e.HasIndex(x => x.StudyQaId).IsUnique();   // nullable: many unlinked programs allowed
             e.HasMany(x => x.Aliases).WithOne().HasForeignKey(a => a.ProgramId).OnDelete(DeleteBehavior.Cascade);
         });
         // Unique per program, NOT globally: an alias that maps to several programs (e.g. "uw") is ambiguous, never guessed.
