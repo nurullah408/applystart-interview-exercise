@@ -1,4 +1,5 @@
 using Applystart.Web.Features.Readiness;
+using Applystart.Web.Features.Import;
 using Applystart.Web.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,9 +12,15 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(_ => new ReadinessEvaluator()); // explicit: the default rule set, never an empty one
 builder.Services.AddScoped<ReadinessService>();
 
+builder.Services.AddSingleton<ImportPlanner>();
+builder.Services.AddScoped<ImportService>();
+builder.Services.Configure<ImportOptions>(builder.Configuration.GetSection("Import"));
+
 var app = builder.Build();
 
 app.MapGet("/health", async (AppDbContext db, CancellationToken ct) =>
     await db.Database.CanConnectAsync(ct) ? Results.Ok(new { status = "ok" }) : Results.StatusCode(503));
+
+app.MapImport();
 
 app.Run();
