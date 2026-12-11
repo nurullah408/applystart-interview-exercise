@@ -95,7 +95,7 @@ erDiagram
         date legacy_target_deadline "informational only"
         text legacy_progress "informational only"
         text lead_source
-        text status "see lifecycle"
+        text submission_status "NotSubmitted, Submitting, Accepted, ..."
         timestamptz created_at
         timestamptz updated_at
     }
@@ -170,7 +170,11 @@ Key constraints:
 
 ## 3. Application lifecycle
 
-`status` summarises where an application is. Readiness is recomputed whenever the underlying data changes (every import and every edit).
+Two separate things describe an application, so they can never disagree:
+- **Readiness** (Ready / Not ready) is stored in `readiness_result` and recomputed whenever the underlying data changes (every import and every edit). It is the only source of "ready".
+- **`submission_status`** on the application tracks only what happened with the partner (`NotSubmitted`, `Submitting`, `Accepted`, `RejectedByPartner`, `Unconfirmed`, `Failed`).
+
+The diagram below shows both together as the staff-facing status.
 
 ```mermaid
 stateDiagram-v2
