@@ -5,27 +5,27 @@ using DomainProgram = Applystart.Web.Domain.Program;
 
 namespace Applystart.Web.Features.Programs;
 
-public sealed record SeedProgram(string ExternalId, string Name, string Country, DateOnly Deadline, string[] Aliases);
+public sealed record SeedProgram(string ExternalId, string Name, string Country, DateOnly Deadline, string[] Aliases, int? StudyQaId = null);
 
-/// Baseline programs so the app and the import work offline. The StudyQA sync later attaches by ExternalId
-/// and may replace the deadline; the aliases stay. Deadlines here are sample dates (DeadlineSource.Sample).
+/// Baseline programs so the app and the import work offline. ExternalId is OUR stable key and never changes;
+/// StudyQaId links the row to the StudyQA university so the sync can refresh its deadline. Aliases stay. Deadlines here are sample dates (DeadlineSource.Sample).
 public static class ProgramSeed
 {
     public static readonly IReadOnlyList<SeedProgram> All =
     [
         new("seed:asu", "Arizona State University", "United States", new(2027, 3, 15),
-            ["arizona state university", "asu"]),
+            ["arizona state university", "asu"], StudyQaId: 72841),
         new("seed:uw-seattle", "University of Washington - Seattle", "United States", new(2027, 3, 20),
-            ["university of washington seattle", "university of washington", "uw seattle", "uw"]),
+            ["university of washington seattle", "university of washington", "uw seattle", "uw"], StudyQaId: 92281),
         new("seed:umich", "University of Michigan - Ann Arbor", "United States", new(2027, 4, 1),
-            ["university of michigan ann arbor", "university of michigan", "umich"]),
+            ["university of michigan ann arbor", "university of michigan", "umich"], StudyQaId: 81371),
         new("seed:bu", "Boston University", "United States", new(2027, 4, 10),
-            ["boston university", "boston univ", "bu"]),
+            ["boston university", "boston univ", "bu"], StudyQaId: 80611),
         new("seed:uiuc", "University of Illinois Urbana-Champaign", "United States", new(2027, 3, 30),
-            ["university of illinois urbana champaign", "university of illinois", "uiuc"]),
+            ["university of illinois urbana champaign", "university of illinois", "uiuc"], StudyQaId: 77281),
         // "uw" deliberately maps to BOTH Washington and Wisconsin, so a bare "UW" is reported as ambiguous.
         new("seed:uw-madison", "University of Wisconsin - Madison", "United States", new(2027, 4, 5),
-            ["university of wisconsin madison", "university of wisconsin", "uw madison", "uw"]),
+            ["university of wisconsin madison", "university of wisconsin", "uw madison", "uw"], StudyQaId: 92741),
     ];
 
     public static async Task EnsureAsync(AppDbContext db, CancellationToken ct = default)
@@ -40,6 +40,7 @@ public static class ProgramSeed
                     Deadline = s.Deadline, DeadlineSource = DeadlineSource.Sample };
                 db.Programs.Add(p);
             }
+            p.StudyQaId ??= s.StudyQaId;
             foreach (var alias in s.Aliases.Where(a => p.Aliases.All(x => x.Alias != a)))
                 p.Aliases.Add(new ProgramAlias { Alias = alias, ProgramId = p.Id });
         }

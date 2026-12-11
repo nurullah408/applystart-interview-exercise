@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict aWiUF5taIHlpOnr6kQFje9KwADfv9ermrO1vOawUkPaOPjkcvdQnA4NbOawJHs5
+\restrict 8aYPL7BaDr4dwDWvxHYJnUrGfdHpuSNxpGmjgOk5fYddO6YaZKiTQLQGysYnrRi
 
 -- Dumped from database version 17.12 (Debian 17.12-1.pgdg13+1)
 -- Dumped by pg_dump version 17.12 (Debian 17.12-1.pgdg13+1)
@@ -144,7 +144,10 @@ CREATE TABLE public.programs (
     name text NOT NULL,
     country text,
     deadline date NOT NULL,
-    deadline_source text NOT NULL
+    deadline_source text NOT NULL,
+    source_url text,
+    study_qa_id integer,
+    synced_at timestamp with time zone
 );
 
 
@@ -360,6 +363,13 @@ CREATE UNIQUE INDEX ix_programs_external_id ON public.programs USING btree (exte
 
 
 --
+-- Name: ix_programs_study_qa_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ix_programs_study_qa_id ON public.programs USING btree (study_qa_id);
+
+
+--
 -- Name: ix_student_applications_applicant_id_program_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -463,5 +473,5 @@ ALTER TABLE ONLY public.submissions
 -- PostgreSQL database dump complete
 --
 
-\unrestrict aWiUF5taIHlpOnr6kQFje9KwADfv9ermrO1vOawUkPaOPjkcvdQnA4NbOawJHs5
+\unrestrict 8aYPL7BaDr4dwDWvxHYJnUrGfdHpuSNxpGmjgOk5fYddO6YaZKiTQLQGysYnrRi
 
