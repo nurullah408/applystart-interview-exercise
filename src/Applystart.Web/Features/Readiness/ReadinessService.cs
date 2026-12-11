@@ -8,10 +8,13 @@ namespace Applystart.Web.Features.Readiness;
 /// Loads applications, runs the evaluator and stores the latest result. The stored result is the only source of "Ready".
 public sealed class ReadinessService(AppDbContext db, ReadinessEvaluator evaluator, TimeProvider clock)
 {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
     };
+
+    public static IReadOnlyList<RuleResult> ParseResults(string json) =>
+        JsonSerializer.Deserialize<List<RuleResult>>(json, Json) ?? [];
 
     public async Task<IReadOnlyDictionary<Guid, ReadinessOutcome>> RecomputeAsync(
         IReadOnlyCollection<Guid> applicationIds, CancellationToken ct = default)
@@ -21,14 +24,7 @@ public sealed class ReadinessService(AppDbContext db, ReadinessEvaluator evaluat
             .Where(a => applicationIds.Contains(a.Id))
             .ToListAsync(ct);
 
-        // Issues from the most recent import run only: fixed data stops being flagged after a re-import.
-        var latestRunId = await db.ImportRuns.OrderByDescending(r => r.StartedAt)
-            .Select(r => (Guid?)r.Id).FirstOrDefaultAsync(ct);
-        var caseRefs = apps.Select(a => a.LegacyCaseRef).ToList();
-        var issues = latestRunId is null ? [] : await db.ImportIssues
-            .Where(i => i.ImportRunId == latestRunId && i.Kind == ImportIssueKind.Unresolved
-                        && i.SubjectRef != null && caseRefs.Contains(i.SubjectRef))
-            .ToListAsync(ct);
+        var issuesByCase = await Import.LatestImportIssues.UnresolvedAsync(db, apps.Select(a => a.LegacyCaseRef).ToList(), ct);
 
         var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
         var now = clock.GetUtcNow();
@@ -40,7 +36,7 @@ public sealed class ReadinessService(AppDbContext db, ReadinessEvaluator evaluat
                 a.Applicant.FullName, a.Applicant.Email,
                 a.Program is not null, a.Program?.Deadline, a.Program?.DeadlineSource, a.LegacyTargetDeadline,
                 a.Files.Select(f => new FileState(f.OriginalFilename, f.IsPresent)).ToList(),
-                issues.Where(i => i.SubjectRef == a.LegacyCaseRef).Select(i => i.Reason).ToList(),
+                issuesByCase.GetValueOrDefault(a.LegacyCaseRef) ?? [],
                 today, a.OnHold, a.HoldReason);
 
             var outcome = evaluator.Evaluate(input);

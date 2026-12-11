@@ -176,6 +176,29 @@ public sealed class AssessmentServiceTests : IAsyncLifetime, IDisposable
     }
 
     [PostgresFact]
+    public async Task A_stored_assessment_is_current_until_the_record_changes_then_it_says_so()
+    {
+        var id = await IdOf("A-1013");
+        await using (var db = pg.NewContext()) await Svc(db, new FakeClaude()).GenerateAsync(id, false);
+
+        await using (var db = pg.NewContext())
+            Assert.True((await Svc(db, new FakeClaude()).LatestAsync(id))!.IsCurrent);      // nothing changed
+
+        await using (var db = pg.NewContext())
+        {
+            var hold = new Features.Applications.HoldService(db, new ReadinessService(db, new ReadinessEvaluator(), Clock), Clock);
+            await hold.SetAsync(id, new Features.Applications.HoldRequest("Student deferring", "JT"));
+        }
+
+        await using (var db = pg.NewContext())
+        {
+            var latest = (await Svc(db, new FakeClaude()).LatestAsync(id))!;
+            Assert.False(latest.IsCurrent);                                                 // the hold is new information
+            Assert.Equal("Claude", latest.Source);                                          // the old result is still returned, but labelled stale
+        }
+    }
+
+    [PostgresFact]
     public async Task Unknown_application_is_null()
     {
         await using var db = pg.NewContext();
