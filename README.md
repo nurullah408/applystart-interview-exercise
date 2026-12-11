@@ -364,17 +364,36 @@ API: `POST /api/applications/{id}/submit` (body optional: `{"partnerMode": "reje
 
 ## 7. Application assessment (AI-assisted)
 
-Important updates are spread across several notes on one application (for example, a transcript is reported incomplete, replaced, and then confirmed complete in three separate notes). To save staff from re-reading the full history, **Get assessment** produces a short summary from the application record plus **all** of its notes.
+Important updates are spread across several notes on one application (for example, a transcript is reported incomplete, replaced, and then confirmed complete in three separate notes). So staff do not have to re-read the whole history each time, **Get assessment** produces a short summary from the application record plus **all** of its notes.
 
-Output sections:
-- **Needs follow-up**: open items, taking later notes into account (a later note that closes an earlier request means that item is no longer open).
-- **Conflicts or unclear information**: contradictory notes (for example one says a signed sponsor letter was found, another says it is unsigned), missing data, ambiguous values.
-- **Evidence**: every finding cites the note refs (`N-04`) or fields (`program`, `email`) that support it. The server rejects any citation that does not exist on that application and drops uncited findings.
+> **Status: the live Claude integration is not done yet.** Everything around the model call is built and tested: input building, the output schema, citation checking, caching, the rule-based fallback, and the readiness-isolation guarantee. The tests use a fake provider, so **no live call to the Claude API has been made yet**. Until a credential is configured the endpoint returns the rule-based summary, clearly labelled `Rules` with the reason. Remaining work:
+> 1. Configure a credential (see "Credentials" below) and run it on a few applications (for example A-1001, A-1002, A-1006 and A-1013).
+> 2. Review the real output: do the findings cite the right notes, does it avoid readiness advice, does it handle the superseded transcript notes on A-1001 and the same-timestamp conflict on A-1002 correctly? Tune the prompt, model or effort if not, and bump `AssessmentOptions.PromptVersion` when the prompt changes.
+> 3. Record the token counts and cost in [section 14](#14-spend) and the example conversation in [section 13](#13-ai-assistants-used).
 
-Boundaries:
-- **Advisory only.** It never changes status, readiness or any data.
-- Uses the Claude API when a key is configured. Without one (or if the call fails) a rule-based fallback runs, and the UI labels which source produced the result.
-- Only synthetic data is ever sent. The API key stays in an environment variable or user secrets and is never committed.
+`POST /api/applications/{id}/assessment` generates one (`?refresh=true` forces a new call), and `GET` on the same path returns the latest.
+
+**Output.** A two-sentence overview and three lists, each finding with its evidence:
+- **followUps**: items still open after reading *all* notes in order (a later note that closes an earlier request means that item is no longer open).
+- **conflicts**: notes that contradict each other, or contradict the record. Notes with the same timestamp are not ordered, so the model is told never to assume which came later (N-04 and N-05 on A-1002 are exactly this case).
+- **unclear**: information that is missing or ambiguous.
+- **evidence** on every finding: note refs (`N-04`) or record fields (`applicant.email`, `program`, `files`, `tracked_since`, `legacy_progress`, `legacy_target_deadline`, `hold`, `import_issues`).
+
+**It cannot affect readiness, and that is built in rather than promised.**
+- The result type has no readiness, status or "send" field, so there is nothing for the UI or the server to confuse with the readiness result. The prompt also forbids readiness advice.
+- `AssessmentService` has no dependency on the readiness service and only ever inserts into `assessments`. A test asserts that the stored readiness row (result, rule JSON and `checked_at`), the hold flag and the submission status are identical before and after an assessment, using A-1013, which is Ready although its note says "Hold".
+- Example: A-1013's note N-20 ("Hold for a decision before sending anything") shows up as a follow-up in the assessment while readiness stays green. To actually stop it, staff set a hold (R7).
+
+**How the input is built.** One application only: its record fields, whether each file is present, its unresolved import issues, and its notes in chronological order with ref, time and initials. Another application of the same student is **never** included, because notes can say not to carry updates across (N-12 on A-1006: "don't carry over updates from the Arizona application"). Note text is sent as delimited data inside `<application_data>` tags, and the system prompt says it is data, never instructions.
+
+**Citations are checked on the server.** The model may cite only notes and fields that exist on that application. Any other citation is removed, and a finding left with no evidence is dropped, with a count shown to staff (`droppedFindings`). An unsupported claim is worse than no claim.
+
+**Claude, and what happens without it**
+- Model: `claude-opus-5-5` through the official Anthropic SDK, with structured outputs (a strict JSON schema), effort `medium`, adaptive thinking, and the server-side refusal fallback. Model and effort are configurable under `Assessment:` in `appsettings.json`.
+- A rough cost is a few cents per assessment (about 2K tokens in and 1-2K out at $4 / $20 per million), and every result stores its input and output token counts. The same input is served from the stored result instead of calling again. Any change to a note, field or hold changes the input hash, so a stale answer is never reused.
+- **Any** failure falls back to a deterministic rule-based summary: no credentials, network error, timeout, refusal, truncated output, or an unreadable answer. The result is labelled `Rules`, with the reason, so staff never mistake it for the AI summary. A fallback result is not cached, so the next click tries Claude again.
+- The rule-based summary is deliberately simple. It flags record gaps (missing email, unresolved program, missing file, hold, import issues), notes that read as open items, and notes written at the same moment by different people that use opposite wording (signed / unsigned). **It cannot tell that a later note closed an earlier request.** Where it sees both kinds of note it says so, and tells staff to read the history.
+- **Credentials:** nothing is sent unless a credential source exists. Use `ant auth login` (a profile), or `ANTHROPIC_API_KEY`, or `dotnet user-secrets set "Assessment:ApiKey" "..."`. Never commit a key. Only synthetic data is ever sent.
 
 ## 8. Program data and deadlines
 
@@ -549,4 +568,4 @@ Reproduce: `curl -X POST http://localhost:5181/api/import/bundled` or run the in
 
 ## 14. Spend
 
-*TBD.*
+*TBD.* Nothing has been spent on the Claude API so far. The assessment stores `input_tokens` and `output_tokens` on every Claude result, so the real figures will come from the `assessments` table once the live integration is run (see the status note in section 7).
