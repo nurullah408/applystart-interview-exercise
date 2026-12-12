@@ -45,6 +45,15 @@ function Findings({ title, tone, items, empty }: { title: string; tone: string; 
   )
 }
 
+/** What staff need to know, without an exception name. The raw reason stays available under "Technical detail". */
+function friendly(reason: string | null): string {
+  if (!reason) return 'Claude was not used, so this is a basic summary.'
+  if (/401|unauthori[sz]ed|api[-_ ]key|credential|authenticat/i.test(reason)) return 'Claude is not set up on this server (no valid API key), so this is a basic summary.'
+  if (/429|rate.?limit|overload/i.test(reason)) return 'Claude is busy right now, so this is a basic summary. Try again in a few minutes.'
+  if (/time.?out|timed out/i.test(reason)) return 'Claude did not answer in time, so this is a basic summary.'
+  return 'Claude could not be used for this one, so this is a basic summary.'
+}
+
 export default function AssessmentPanel({ id }: { id: string }) {
   const latest = useLoad(() => api.assessment(id), [id])
   const [fresh, setFresh] = useState<Assessment | null>(null)
@@ -65,13 +74,13 @@ export default function AssessmentPanel({ id }: { id: string }) {
     <section className="advisory-frame p-5" aria-label="Assessment">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <Badge variant="advisory"><Sparkles />Advisory only · does not change readiness</Badge>
+          <Badge variant="advisory"><Sparkles />Advisory only, does not change readiness</Badge>
           <h2 className="mt-2 text-lg font-medium">Assessment of this application and its notes</h2>
           <p className="text-sm text-muted-foreground">Reads this record and every note on it, and points out what still needs a person.</p>
         </div>
         <div className="flex gap-2">
-          <Button onClick={() => generate(false)} disabled={busy}><Bot />{busy ? 'Working…' : a ? 'Get assessment again' : 'Get assessment'}</Button>
-          {a && <Button variant="outline" onClick={() => generate(true)} disabled={busy} title="Ask again even if nothing has changed"><RefreshCw />Force fresh</Button>}
+          <Button onClick={() => generate(false)} disabled={busy}><Bot />{busy ? 'Working…' : a ? 'Refresh assessment' : 'Get assessment'}</Button>
+          {a && <Button variant="outline" onClick={() => generate(true)} disabled={busy} title="Ignore the saved result and ask again, even if nothing has changed"><RefreshCw />Ask again anyway</Button>}
         </div>
       </div>
 
@@ -85,8 +94,8 @@ export default function AssessmentPanel({ id }: { id: string }) {
             {a.source === 'Claude'
               ? <Badge variant="advisory"><Bot />Written by Claude{a.model ? ` (${a.model})` : ''}</Badge>
               : <Badge variant="warning"><TriangleAlert />Rule-based summary, not AI</Badge>}
-            <span>{fmtDateTime(a.generatedAt)} · {a.notesConsidered} note{a.notesConsidered === 1 ? '' : 's'} read
-              {a.fromCache && a.isCurrent ? ' · saved result, nothing has changed since' : ''}</span>
+            <span>{fmtDateTime(a.generatedAt)}. {a.notesConsidered} note{a.notesConsidered === 1 ? '' : 's'} read.
+              {a.fromCache && a.isCurrent ? ' Saved result: nothing has changed since.' : ''}</span>
           </div>
 
           {!a.isCurrent && (
@@ -97,7 +106,8 @@ export default function AssessmentPanel({ id }: { id: string }) {
           {a.source === 'Rules' && (
             <Alert variant="warning"><TriangleAlert />
               <AlertDescription>
-                <p>{a.fallbackReason ?? 'Claude was not used.'}</p>
+                <p>{friendly(a.fallbackReason)}</p>
+                {a.fallbackReason && <details className="mt-1 text-xs text-muted-foreground"><summary className="cursor-pointer">Technical detail</summary><p className="mt-1 break-all">{a.fallbackReason}</p></details>}
                 <p className="mt-1">This basic summary flags notes that look open and obvious gaps. It cannot tell when a later note closed an earlier one, so read the note history.</p>
               </AlertDescription>
             </Alert>

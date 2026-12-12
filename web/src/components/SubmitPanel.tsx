@@ -34,7 +34,7 @@ export default function SubmitPanel({ app, onChanged }: { app: ApplicationDetail
     setBusy(true); setError(null); setBlockers([])
     try {
       const r = (await api.submit(app.id, mode === 'normal' ? null : mode)).submission
-      const msg = `Attempt ${r.attempt}: ${r.outcome ?? 'no outcome'}${r.partnerReference ? ` · ${r.partnerReference}` : ''}`
+      const msg = `Attempt ${r.attempt}: ${r.outcome ?? 'no outcome'}${r.partnerReference ? `, reference ${r.partnerReference}` : ''}`
       if (r.outcome === 'Accepted') toast.success('Sent and accepted', { description: msg })
       else if (r.outcome === 'TimedOut') toast.warning('No answer from the partner', { description: 'It may or may not have arrived. A retry reuses the same request key.' })
       else toast.error('Not accepted', { description: msg })
@@ -56,19 +56,22 @@ export default function SubmitPanel({ app, onChanged }: { app: ApplicationDetail
         <Button className="w-full" onClick={send} disabled={busy || accepted || !app.readiness.isReady}>
           <Send />{busy ? 'Sending… (can take several seconds)' : accepted ? 'Already accepted' : label}
         </Button>
-        {blockedBy && !accepted && <p className="text-sm text-muted-foreground">Cannot send: {blockedBy} See the readiness reasons above.</p>}
+        {blockedBy && !accepted && <p className="text-sm text-muted-foreground">Cannot send: {blockedBy} The reasons are in the box at the top.</p>}
 
-        <div className="rounded-lg border border-dashed p-3">
-          <Label htmlFor="partner-mode" className="text-xs text-muted-foreground">Simulation control: partner behaviour</Label>
-          <Select value={mode} onValueChange={setMode} disabled={busy}>
-            <SelectTrigger id="partner-mode" className="mt-1.5 w-full" aria-label="Simulated partner mode"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="normal">Normal (accepts)</SelectItem>
-              {PARTNER_MODES.filter(m => m !== 'accept').map(m => <SelectItem key={m} value={m}>{m}</SelectItem>)}
-            </SelectContent>
-          </Select>
-          <p className="mt-1.5 text-xs text-muted-foreground">Only for demonstrating the partner simulator. A real partner has no such option.</p>
-        </div>
+        <details className="group text-sm">
+          <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground">Demo only: choose how the partner simulator behaves</summary>
+          <div className="mt-2 rounded-lg border border-dashed p-3">
+            <Label htmlFor="partner-mode" className="text-xs text-muted-foreground">Partner behaviour</Label>
+            <Select value={mode} onValueChange={setMode} disabled={busy}>
+              <SelectTrigger id="partner-mode" className="mt-1.5 w-full" aria-label="Simulated partner mode"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="normal">Normal (accepts)</SelectItem>
+                {PARTNER_MODES.filter(m => m !== 'accept').map(m => <SelectItem key={m} value={m}>{m}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <p className="mt-1.5 text-xs text-muted-foreground">A real partner has no such option.</p>
+          </div>
+        </details>
         <ErrorAlert error={error} blockers={blockers} title="Not sent" />
 
         <div>
@@ -82,7 +85,7 @@ export default function SubmitPanel({ app, onChanged }: { app: ApplicationDetail
                   <TableRow key={h.id}>
                     <TableCell>{h.attempt}</TableCell>
                     <TableCell className="whitespace-normal">
-                      {h.outcome ? <Badge variant={OUTCOME[h.outcome][0]}>{OUTCOME[h.outcome][1]}{h.httpStatus ? ` · ${h.httpStatus}` : ''}</Badge> : <Badge variant="info">In flight</Badge>}
+                      {h.outcome ? <Badge variant={OUTCOME[h.outcome][0]}>{OUTCOME[h.outcome][1]}{h.httpStatus ? ` (${h.httpStatus})` : ''}</Badge> : <Badge variant="info">In flight</Badge>}
                       <div className="mt-0.5 text-xs text-muted-foreground">{fmtDateTime(h.sentAt)}</div>
                       {h.detail && <div className="text-xs text-muted-foreground">{h.detail}</div>}
                     </TableCell>
