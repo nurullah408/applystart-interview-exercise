@@ -42,6 +42,7 @@ builder.Services.AddHttpClient<StudyQaClient>((sp, c) =>
 builder.Services.AddScoped<ProgramSyncService>();
 builder.Services.AddScoped<ReportService>();
 builder.Services.AddScoped<ApplicationQueries>();
+builder.Services.AddScoped<ProgramQueries>();
 builder.Services.Configure<AssessmentOptions>(builder.Configuration.GetSection("Assessment"));
 builder.Services.AddSingleton<ClaudeAssessmentProvider>();
 builder.Services.AddSingleton<RuleBasedAssessmentProvider>();
