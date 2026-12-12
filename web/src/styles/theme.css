@@ -1,0 +1,82 @@
+/* 2. THEME: semantic tokens, and the mapping to Tailwind utilities and shadcn/ui's variable names.
+   Components say "primary", "destructive", "success", "advisory": never a colour. */
+:root {
+  --background: var(--neutral-50);
+  --foreground: var(--brand-slate);
+  --card: var(--neutral-0);
+  --card-foreground: var(--brand-slate);
+  --popover: var(--neutral-0);
+  --popover-foreground: var(--brand-slate);
+
+  /* Primary actions are slate (white on it is 10.5:1). Coral is the ACCENT: brand mark, active nav, focus ring.
+     White on coral is only 3.05:1, so coral never carries small text. */
+  --primary: var(--brand-slate);
+  --primary-foreground: var(--neutral-0);
+  --secondary: var(--neutral-100);
+  --secondary-foreground: var(--brand-slate);
+  --muted: var(--neutral-100);
+  --muted-foreground: var(--neutral-500);
+  --accent: var(--neutral-100);
+  --accent-foreground: var(--brand-slate);
+  --brand: var(--brand-coral);
+  --link: var(--brand-coral-dark);
+
+  /* "destructive" is the error red, deliberately NOT the brand coral, so brand never reads as an error */
+  --destructive: var(--danger-text);
+  --destructive-foreground: var(--neutral-0);
+  --border: var(--neutral-200);
+  --input: var(--neutral-300);
+  --ring: var(--brand-coral);
+  --radius: var(--radius-base);
+
+  --success: var(--success-solid);  --success-soft: var(--success-surface);   --success-ink: var(--success-text);
+  --warning: var(--warning-solid);  --warning-soft: var(--warning-surface);   --warning-ink: var(--warning-text);
+  --danger:  var(--danger-solid);   --danger-soft:  var(--danger-surface);    --danger-ink:  var(--danger-text);
+  --info:    var(--info-solid);     --info-soft:    var(--info-surface);      --info-ink:    var(--info-text);
+  --advisory: var(--advisory-solid); --advisory-soft: var(--advisory-surface); --advisory-ink: var(--advisory-text);
+
+  --topbar: var(--brand-slate-deep);
+  --topbar-foreground: var(--neutral-0);
+  --topbar-muted: var(--neutral-300);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-brand: var(--brand);
+  --color-link: var(--link);
+  --color-success: var(--success);   --color-success-soft: var(--success-soft);   --color-success-ink: var(--success-ink);
+  --color-warning: var(--warning);   --color-warning-soft: var(--warning-soft);   --color-warning-ink: var(--warning-ink);
+  --color-danger: var(--danger);     --color-danger-soft: var(--danger-soft);     --color-danger-ink: var(--danger-ink);
+  --color-info: var(--info);         --color-info-soft: var(--info-soft);         --color-info-ink: var(--info-ink);
+  --color-advisory: var(--advisory); --color-advisory-soft: var(--advisory-soft); --color-advisory-ink: var(--advisory-ink);
+  --color-topbar: var(--topbar);
+  --color-topbar-foreground: var(--topbar-foreground);
+  --color-topbar-muted: var(--topbar-muted);
+  --font-sans: var(--font-body);
+  --font-heading: var(--font-heading);
+  --font-mono: var(--font-mono);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --shadow-card: var(--shadow-card);
+  --shadow-raised: var(--shadow-raised);
+}

@@ -41,6 +41,7 @@ builder.Services.AddHttpClient<StudyQaClient>((sp, c) =>
 });
 builder.Services.AddScoped<ProgramSyncService>();
 builder.Services.AddScoped<ReportService>();
+builder.Services.AddScoped<ApplicationQueries>();
 builder.Services.Configure<AssessmentOptions>(builder.Configuration.GetSection("Assessment"));
 builder.Services.AddSingleton<ClaudeAssessmentProvider>();
 builder.Services.AddSingleton<RuleBasedAssessmentProvider>();
@@ -60,6 +61,7 @@ app.MapHolds();
 app.MapSubmissions();
 app.MapPrograms();
 app.MapReports();
+app.MapApplicationQueries();
 app.MapAssessments();
 
 app.Run();

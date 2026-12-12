@@ -9,7 +9,7 @@ using Microsoft.Extensions.Options;
 namespace Applystart.Web.Features.Assessment;
 
 public sealed record AssessmentDto(
-    Guid Id, string Source, string? Model, string? FallbackReason, DateTimeOffset GeneratedAt, bool FromCache,
+    Guid Id, string Source, string? Model, string? FallbackReason, DateTimeOffset GeneratedAt, bool FromCache, bool IsCurrent,
     int NotesConsidered, int DroppedFindings, long? InputTokens, long? OutputTokens, AssessmentResult Result);
 
 internal sealed record StoredAssessment(AssessmentResult Result, int NotesConsidered, int DroppedFindings, int DroppedEvidence);
@@ -25,13 +25,7 @@ public sealed class AssessmentService(
 
     public async Task<AssessmentDto?> GenerateAsync(Guid id, bool refresh, CancellationToken ct = default)
     {
-        var app = await db.StudentApplications.AsNoTracking()
-            .Include(a => a.Applicant).Include(a => a.Program).Include(a => a.Files).Include(a => a.Notes)
-            .SingleOrDefaultAsync(a => a.Id == id, ct);
-        if (app is null) return null;
-
-        var input = AssessmentInputBuilder.Build(app, await ImportIssuesAsync(app.LegacyCaseRef, ct));
-        var hash = Hash(input, options.Value.Model);
+        if (await BuildInputAsync(id, ct) is not var (input, hash)) return null;
 
         // Same input, same model, same prompt version: reuse the stored Claude answer instead of paying again.
         if (!refresh)
@@ -39,7 +33,7 @@ public sealed class AssessmentService(
             var cached = await db.Assessments.AsNoTracking()
                 .Where(a => a.ApplicationId == id && a.InputHash == hash && a.Source == AssessmentSource.Claude)
                 .OrderByDescending(a => a.GeneratedAt).FirstOrDefaultAsync(ct);
-            if (cached is not null) return ToDto(cached, fromCache: true);
+            if (cached is not null) return ToDto(cached, fromCache: true, isCurrent: true);
         }
 
         ProviderResult produced;
@@ -71,27 +65,35 @@ public sealed class AssessmentService(
         };
         db.Assessments.Add(row);
         await db.SaveChangesAsync(ct);
-        return ToDto(row, fromCache: false);
+        return ToDto(row, fromCache: false, isCurrent: true);
     }
 
     public async Task<AssessmentDto?> LatestAsync(Guid id, CancellationToken ct = default)
     {
         var row = await db.Assessments.AsNoTracking().Where(a => a.ApplicationId == id)
             .OrderByDescending(a => a.GeneratedAt).FirstOrDefaultAsync(ct);
-        return row is null ? null : ToDto(row, fromCache: true);
+        if (row is null) return null;
+        // Is the stored answer still about the record as it is now? Same hash as generation, so a hold, a changed note
+        // or a new deadline makes it stale. Staff are told, rather than shown an out-of-date summary as current.
+        var current = await BuildInputAsync(id, ct) is var (_, hash) && hash == row.InputHash;
+        return ToDto(row, fromCache: true, isCurrent: current);
+    }
+
+    private async Task<(AssessmentInput Input, string Hash)?> BuildInputAsync(Guid id, CancellationToken ct)
+    {
+        var app = await db.StudentApplications.AsNoTracking()
+            .Include(a => a.Applicant).Include(a => a.Program).Include(a => a.Files).Include(a => a.Notes)
+            .SingleOrDefaultAsync(a => a.Id == id, ct);
+        if (app is null) return null;
+        var input = AssessmentInputBuilder.Build(app, await ImportIssuesAsync(app.LegacyCaseRef, ct));
+        return (input, Hash(input, options.Value.Model));
     }
 
     public Task<bool> ExistsAsync(Guid id, CancellationToken ct = default) =>
         db.StudentApplications.AnyAsync(a => a.Id == id, ct);
 
-    private async Task<IReadOnlyCollection<string>> ImportIssuesAsync(string caseRef, CancellationToken ct)
-    {
-        var latestRun = await db.ImportRuns.OrderByDescending(r => r.StartedAt).Select(r => (Guid?)r.Id).FirstOrDefaultAsync(ct);
-        if (latestRun is null) return [];
-        return await db.ImportIssues
-            .Where(i => i.ImportRunId == latestRun && i.SubjectRef == caseRef && i.Kind == ImportIssueKind.Unresolved)
-            .Select(i => i.Reason).ToListAsync(ct);
-    }
+    private async Task<IReadOnlyCollection<string>> ImportIssuesAsync(string caseRef, CancellationToken ct) =>
+        (await Import.LatestImportIssues.UnresolvedAsync(db, [caseRef], ct)).GetValueOrDefault(caseRef) ?? [];
 
     internal static string Hash(AssessmentInput input, string model)
     {
@@ -99,10 +101,10 @@ public sealed class AssessmentService(
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{AssessmentOptions.PromptVersion}|{model}|{canonical}"))).ToLowerInvariant();
     }
 
-    private static AssessmentDto ToDto(Domain.Assessment a, bool fromCache)
+    private static AssessmentDto ToDto(Domain.Assessment a, bool fromCache, bool isCurrent)
     {
         var stored = JsonSerializer.Deserialize<StoredAssessment>(a.Findings, Json)!;
-        return new AssessmentDto(a.Id, a.Source.ToString(), a.Model, a.FallbackReason, a.GeneratedAt, fromCache,
+        return new AssessmentDto(a.Id, a.Source.ToString(), a.Model, a.FallbackReason, a.GeneratedAt, fromCache, isCurrent,
             stored.NotesConsidered, stored.DroppedFindings, a.InputTokens, a.OutputTokens, stored.Result);
     }
 }
