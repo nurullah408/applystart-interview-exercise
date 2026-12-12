@@ -1,8 +1,12 @@
 import { CheckCircle2, FileSpreadsheet, Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
+import type { ColumnDef } from '@tanstack/react-table'
+import DataTable from '@/components/DataTable'
 import { useDetail } from '@/components/detail-context'
 import { toast } from 'sonner'
 import { api, type ImportCounts, type ImportIssue, type ImportReport } from '@/api'
+
+type ImportedApp = ImportReport['applications'][number]
 import { EmptyState, ErrorAlert, TableSkeleton } from '@/components/feedback'
 import IssueGroups from '@/components/IssueGroups'
 import { ReadinessBadge } from '@/components/status'
@@ -11,7 +15,6 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { fmtDateTime } from '@/lib/format'
 import { messageOf, useLoad } from '@/lib/use-load'
 
@@ -22,6 +25,15 @@ const COUNTS: { key: keyof ImportCounts; label: string; hint: string }[] = [
   { key: 'merged', label: 'Merged', hint: 'duplicates combined' },
   { key: 'rejected', label: 'Rejected', hint: 'could not be imported' },
   { key: 'unresolved', label: 'Unresolved', hint: 'needs a person' },
+]
+
+const COLUMNS: ColumnDef<ImportedApp>[] = [
+  { id: 'case', header: 'Case', enableHiding: false, cell: ({ row: { original: a } }) => <span className="font-mono text-link">{a.caseRef}</span> },
+  { id: 'student', header: 'Student', cell: ({ row: { original: a } }) => <><div className="font-medium">{a.applicantName ?? '—'}</div><div className="text-xs text-muted-foreground">{a.applicantEmail ?? 'no email'}</div></> },
+  { id: 'program', header: 'Program', cell: ({ row: { original: a } }) => a.program ?? <span className="text-muted-foreground">not resolved</span> },
+  { id: 'change', header: 'Change', cell: ({ row: { original: a } }) => <Badge variant="muted">{a.change}</Badge> },
+  { id: 'readiness', header: 'Readiness', meta: { wrap: true },
+    cell: ({ row: { original: a } }) => <><ReadinessBadge ready={a.isReady} />{a.blockers.map(b => <div key={b.id} className="mt-0.5 text-xs text-muted-foreground">{b.id}: {b.message}</div>)}</> },
 ]
 
 export default function ImportPanel({ onImported }: { onImported?: () => void }) {
@@ -92,21 +104,7 @@ export default function ImportPanel({ onImported }: { onImported?: () => void })
         <Card>
           <CardHeader><CardTitle>Readiness after import</CardTitle><CardDescription>Checked automatically for every application.</CardDescription></CardHeader>
           <CardContent>
-            <Table>
-              <TableHeader><TableRow><TableHead>Case</TableHead><TableHead>Student</TableHead><TableHead>Program</TableHead><TableHead>Change</TableHead><TableHead>Readiness</TableHead></TableRow></TableHeader>
-              <TableBody>
-                {report.applications.map(a => (
-                  <TableRow key={a.id}>
-                    <TableCell className="font-mono"><button type="button" className="text-link underline-offset-2 hover:underline" onClick={() => openApplication(a.id)}>{a.caseRef}</button></TableCell>
-                    <TableCell><div className="font-medium">{a.applicantName ?? '—'}</div><div className="text-xs text-muted-foreground">{a.applicantEmail ?? 'no email'}</div></TableCell>
-                    <TableCell>{a.program ?? <span className="text-muted-foreground">not resolved</span>}</TableCell>
-                    <TableCell><Badge variant="muted">{a.change}</Badge></TableCell>
-                    <TableCell className="whitespace-normal"><ReadinessBadge ready={a.isReady} />
-                      {a.blockers.map(b => <div key={b.id} className="mt-0.5 text-xs text-muted-foreground">{b.id}: {b.message}</div>)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <DataTable columns={COLUMNS} data={report.applications} getRowId={a => a.id} storageKey="import.applications" onRowClick={a => openApplication(a.id)} />
           </CardContent>
         </Card>
       )}

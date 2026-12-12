@@ -1,11 +1,9 @@
 import { AlertTriangle, ExternalLink } from 'lucide-react'
 import { api, type ProgramDetail } from '@/api'
+import DetailModal, { ModalSection } from '@/components/DetailModal'
 import { useDetail } from '@/components/detail-context'
-import { ErrorAlert } from '@/components/feedback'
 import { DeadlineBadge, ReadinessBadge, SubmissionBadge } from '@/components/status'
 import { Badge } from '@/components/ui/badge'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { fmtDate, fmtDateTime, relativeDay } from '@/lib/format'
 import { useLoad } from '@/lib/use-load'
@@ -39,11 +37,7 @@ function Body({ p }: { p: ProgramDetail }) {
         </p>
       </section>
 
-      <section aria-labelledby="apps-h">
-        <div className="mb-1 flex items-baseline justify-between gap-3">
-          <h3 id="apps-h" className="text-base font-medium">Applications</h3>
-          <span className="text-sm text-muted-foreground">{p.applications.length === 0 ? 'None yet' : `${p.applications.length} total, ${ready} ready`}</span>
-        </div>
+      <ModalSection title="Applications" aside={p.applications.length === 0 ? 'None yet' : `${p.applications.length} total, ${ready} ready`}>
         {p.applications.length > 0 && (
           <ul className="divide-y border-y">
             {p.applications.map(a => (
@@ -59,10 +53,9 @@ function Body({ p }: { p: ProgramDetail }) {
             ))}
           </ul>
         )}
-      </section>
+      </ModalSection>
 
-      <section aria-labelledby="alias-h" className="space-y-2">
-        <h3 id="alias-h" className="text-sm font-medium text-muted-foreground">Written in the old spreadsheet as</h3>
+      <ModalSection title="Written in the old spreadsheet as">
         <ul className="flex flex-wrap gap-1.5">
           {plain.map(a => <li key={a.alias}><Badge variant="outline" className="font-normal">{a.alias}</Badge></li>)}
         </ul>
@@ -72,30 +65,21 @@ function Body({ p }: { p: ProgramDetail }) {
             <span><b className="font-medium">{a.alias}</b> also matches {a.alsoMatches.join(', ')}, so the import leaves a row with only that text for a person to decide.</span>
           </p>
         ))}
-      </section>
+      </ModalSection>
     </div>
   )
 }
 
 export default function ProgramDialog({ id, onClose }: { id: string | null; onClose: () => void }) {
-  return (
-    <Dialog open={id !== null} onOpenChange={o => { if (!o) onClose() }}>
-      <DialogContent className="max-h-[88vh] gap-6 overflow-y-auto p-7 sm:max-w-2xl">{id && <Loaded key={id} id={id} />}</DialogContent>
-    </Dialog>
-  )
+  return id ? <Loaded key={id} id={id} onClose={onClose} /> : null
 }
 
-function Loaded({ id }: { id: string }) {
+function Loaded({ id, onClose }: { id: string; onClose: () => void }) {
   const { data, error, loading } = useLoad(() => api.program(id), [id])
   return (
-    <>
-      <DialogHeader>
-        <DialogTitle className="text-2xl font-medium">{data?.name ?? 'Program'}</DialogTitle>
-        <DialogDescription>{data?.country ?? (loading ? 'Loading…' : '')}</DialogDescription>
-      </DialogHeader>
-      <ErrorAlert error={error} />
-      {loading && !data && <div className="space-y-3"><Skeleton className="h-8 w-1/2" /><Skeleton className="h-24 w-full" /><Skeleton className="h-32 w-full" /></div>}
+    <DetailModal onClose={onClose} title={data?.name ?? 'Program'} subtitle={data?.country ?? (loading ? 'Loading…' : null)}
+      loading={loading && !data} error={!data && !loading ? (error ?? 'Not found.') : null}>
       {data && <Body p={data} />}
-    </>
+    </DetailModal>
   )
 }

@@ -1,20 +1,27 @@
-import { ChevronLeft, ChevronRight, GraduationCap, RefreshCw, Search } from 'lucide-react'
+import type { ColumnDef } from '@tanstack/react-table'
+import { GraduationCap, RefreshCw, Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { api, type SyncReport } from '@/api'
+import { api, type ProgramRow, type SyncReport } from '@/api'
+import DataTable from '@/components/DataTable'
 import { EmptyState, ErrorAlert, PageHeader, TableSkeleton } from '@/components/feedback'
 import { useDetail } from '@/components/detail-context'
 import { DeadlineBadge } from '@/components/status'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { fmtDateTime, relativeDay } from '@/lib/format'
 import { messageOf, useLoad } from '@/lib/use-load'
 
-const PAGE_SIZES = [5, 10, 25, 50]
+const COLUMNS: ColumnDef<ProgramRow>[] = [
+  { id: 'program', header: 'Program', enableHiding: false, cell: ({ row: { original: p } }) => <span className="font-medium">{p.name}</span> },
+  { id: 'country', header: 'Country', cell: ({ row: { original: p } }) => p.country ?? '—' },
+  { id: 'deadline', header: 'Deadline', cell: ({ row: { original: p } }) => <><div className="tabular-nums">{p.deadline}</div><div className="text-xs text-muted-foreground">{relativeDay(p.deadline)}</div></> },
+  { id: 'source', header: 'Source', cell: ({ row: { original: p } }) => <DeadlineBadge source={p.deadlineSource} /> },
+  { id: 'applications', header: 'Applications', meta: { align: 'right' },
+    cell: ({ row: { original: p } }) => <span className="tabular-nums">{p.applications}{p.applications > 0 && <span className="text-xs text-muted-foreground"> ({p.ready} ready)</span>}</span> },
+  { id: 'synced', header: 'Last synced', meta: { hideBelow: 'lg' }, cell: ({ row: { original: p } }) => <span className="text-sm text-muted-foreground">{fmtDateTime(p.syncedAt)}</span> },
+]
 
 export default function ProgramsPage() {
   const [input, setInput] = useState('')
@@ -44,9 +51,6 @@ export default function ProgramsPage() {
 
   const total = data?.total ?? 0
   const current = data?.pageNumber ?? page
-  const pages = Math.max(1, Math.ceil(total / pageSize))
-  const from = total === 0 ? 0 : (current - 1) * pageSize + 1
-  const to = Math.min(total, current * pageSize)
 
   return (
     <>
@@ -65,7 +69,7 @@ export default function ProgramsPage() {
         </Alert>
       )}
 
-      <div className="mb-4 relative max-w-sm">
+      <div className="relative mb-3 max-w-sm">
         <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
         <Input className="pl-9" placeholder="Search name, country or spelling (e.g. ASU)" value={input} onChange={e => setInput(e.target.value)} aria-label="Search programs" />
       </div>
@@ -79,47 +83,8 @@ export default function ProgramsPage() {
       )}
 
       {data && total > 0 && (
-        <Card className="gap-0 overflow-hidden p-0">
-          <Table>
-            <TableHeader>
-              <TableRow className="bg-muted/50 hover:bg-muted/50">
-                <TableHead>Program</TableHead><TableHead>Country</TableHead><TableHead>Deadline</TableHead><TableHead>Source</TableHead>
-                <TableHead className="text-right">Applications</TableHead><TableHead className="hidden lg:table-cell">Last synced</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data.items.map(p => (
-                <TableRow key={p.id} className="cursor-pointer" onClick={() => openProgram(p.id)}>
-                  <TableCell className="font-medium">
-                    <button type="button" className="text-left underline-offset-2 hover:underline focus-visible:underline" onClick={e => { e.stopPropagation(); openProgram(p.id) }}>{p.name}</button>
-                  </TableCell>
-                  <TableCell>{p.country ?? '—'}</TableCell>
-                  <TableCell><div className="tabular-nums">{p.deadline}</div><div className="text-xs text-muted-foreground">{relativeDay(p.deadline)}</div></TableCell>
-                  <TableCell><DeadlineBadge source={p.deadlineSource} /></TableCell>
-                  <TableCell className="text-right tabular-nums">{p.applications}{p.applications > 0 && <span className="text-xs text-muted-foreground"> · {p.ready} ready</span>}</TableCell>
-                  <TableCell className="hidden text-sm text-muted-foreground lg:table-cell">{fmtDateTime(p.syncedAt)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3 text-sm">
-            <span className="text-muted-foreground" aria-live="polite">Showing {from}–{to} of {total}</span>
-            <div className="flex flex-wrap items-center gap-4">
-              <label className="flex items-center gap-2 text-muted-foreground">Per page
-                <Select value={String(pageSize)} onValueChange={v => { setPageSize(Number(v)); setPage(1) }}>
-                  <SelectTrigger className="w-[4.5rem]" aria-label="Programs per page"><SelectValue /></SelectTrigger>
-                  <SelectContent>{PAGE_SIZES.map(n => <SelectItem key={n} value={String(n)}>{n}</SelectItem>)}</SelectContent>
-                </Select>
-              </label>
-              <nav className="flex items-center gap-2" aria-label="Pagination">
-                <Button variant="outline" size="sm" disabled={current <= 1} onClick={() => setPage(current - 1)}><ChevronLeft />Previous</Button>
-                <span className="tabular-nums text-muted-foreground">Page {current} of {pages}</span>
-                <Button variant="outline" size="sm" disabled={current >= pages} onClick={() => setPage(current + 1)}>Next<ChevronRight /></Button>
-              </nav>
-            </div>
-          </div>
-        </Card>
+        <DataTable columns={COLUMNS} data={data.items} getRowId={p => p.id} storageKey="programs" onRowClick={p => openProgram(p.id)}
+          pagination={{ page: current, pageSize, total, onPage: setPage, onPageSize: n => { setPageSize(n); setPage(1) } }} />
       )}
       <p className="mt-3 text-xs text-muted-foreground">Estimated and sample deadlines are not confirmed by the university. Programme data courtesy of StudyQA.</p>
 

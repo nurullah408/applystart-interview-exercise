@@ -1,9 +1,8 @@
-import { CheckCircle2, FileCheck2, FileWarning, ShieldAlert } from 'lucide-react'
+import { CheckCircle2, FileCheck2, FileWarning, ShieldAlert, TriangleAlert } from 'lucide-react'
 import { api, type ApplicationDetail } from '@/api'
 import AssessmentPanel from '@/components/AssessmentPanel'
-import { ErrorAlert, TableSkeleton } from '@/components/feedback'
+import DetailModal from '@/components/DetailModal'
 import { useDetail } from '@/components/detail-context'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import HoldPanel from '@/components/HoldPanel'
 import { DeadlineBadge } from '@/components/status'
 import SubmitPanel from '@/components/SubmitPanel'
@@ -57,72 +56,73 @@ function Record({ a }: { a: ApplicationDetail }) {
   )
 }
 
-/** The decision this page exists for. Its colour and headline say whether the application can go out; the reasons sit inside it. */
+type Reason = ApplicationDetail['readiness']['blockers'][number]
+
+/** One group of readiness reasons. The group says once what it means; each item carries only its own icon, title and message. */
+function Reasons({ tone, heading, hint, items }: { tone: 'danger' | 'warning'; heading: string; hint: string; items: Reason[] }) {
+  if (items.length === 0) return null
+  const Icon = tone === 'danger' ? ShieldAlert : TriangleAlert
+  const box = tone === 'danger' ? 'border-danger bg-card' : 'border-warning bg-warning-soft'
+  const ink = tone === 'danger' ? 'text-danger-ink' : 'text-warning-ink'
+  return (
+    <div className={`rounded-lg border-l-4 px-4 py-3 ${box}`}>
+      <h3 className={`text-sm font-medium ${ink}`}>{heading}</h3>
+      <p className="text-xs text-muted-foreground">{hint}</p>
+      <ul className="mt-3 space-y-3">
+        {items.map(r => (
+          <li key={r.id} className="flex gap-2.5">
+            <Icon className={`mt-0.5 size-4 shrink-0 ${ink}`} aria-hidden />
+            <div className="min-w-0 text-sm">
+              <p className="font-semibold">{r.title} <span className="font-mono text-xs font-normal text-muted-foreground">{r.id}</span></p>
+              <p className="max-w-prose text-foreground/80">{r.message}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+/** The decision this modal exists for. The band says whether the application can go out; what needs attention sits underneath, grouped by how serious it is. */
 function Verdict({ a }: { a: ApplicationDetail }) {
   const { isReady, blockers, warnings, checkedAt } = a.readiness
   const tone = isReady === null ? 'border-border bg-muted/40' : isReady ? 'border-success bg-success-soft' : 'border-danger bg-danger-soft'
   const Icon = isReady ? CheckCircle2 : ShieldAlert
   const headline = isReady === null ? 'Not checked yet'
-    : isReady ? (warnings.length ? `Ready to send, with ${warnings.length} warning${warnings.length === 1 ? '' : 's'}` : 'Ready to send')
+    : isReady ? 'Ready to send'
     : a.hold.onHold && blockers.length === 1 ? 'On hold' : `Not ready: ${blockers.length} thing${blockers.length === 1 ? '' : 's'} to fix`
   const ink = isReady === null ? 'text-foreground' : isReady ? 'text-success-ink' : 'text-danger-ink'
-  const rows = [...blockers.map(r => ({ r, blocking: true })), ...warnings.map(r => ({ r, blocking: false }))]
   return (
-    <section aria-labelledby="verdict-h" className={`mb-8 rounded-xl border-l-4 p-5 ${tone}`}>
+    <section aria-labelledby="verdict-h" className={`mb-8 space-y-4 rounded-xl border-l-4 p-5 ${tone}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <h2 id="verdict-h" className={`flex items-center gap-2.5 font-heading text-2xl font-medium ${ink}`}><Icon className="size-6" aria-hidden />{headline}</h2>
         <p className="text-sm text-muted-foreground">Checked {fmtDateTime(checkedAt)}</p>
       </div>
-      {isReady === null && <p className="mt-2 text-sm text-muted-foreground">Run an import to check this application.</p>}
-      {rows.length > 0 && (
-        <ul className="mt-4 divide-y divide-foreground/10">
-          {rows.map(({ r, blocking }) => (
-            <li key={r.id} className="flex gap-3 py-3 first:pt-0 last:pb-0">
-              <span className="mt-0.5 w-9 shrink-0 font-mono text-xs font-medium text-muted-foreground">{r.id}</span>
-              <div className="min-w-0 flex-1 text-sm">
-                <p className="font-medium">{r.title}</p>
-                <p className="text-foreground/80">{r.message}</p>
-              </div>
-              {blocking ? <Badge variant="danger" className="self-start">Fix before sending</Badge> : <Badge variant="warning" className="self-start">Can still be sent</Badge>}
-            </li>
-          ))}
-        </ul>
-      )}
-      <p className="mt-4 text-xs text-muted-foreground">Notes and the assessment never change this result.</p>
+      {isReady === null && <p className="text-sm text-muted-foreground">Run an import to check this application.</p>}
+      <Reasons tone="danger" heading="Fix before sending" hint="Sending is blocked until these are fixed." items={blockers} />
+      <Reasons tone="warning" heading={warnings.length === 1 ? 'One thing to check' : `${warnings.length} things to check`}
+        hint={isReady ? 'These do not stop it being sent.' : 'These do not block sending, but look at them too.'} items={warnings} />
+      <p className="text-xs text-muted-foreground">Notes and the assessment never change this result.</p>
     </section>
   )
 }
 
 export default function ApplicationDialog({ id, onClose }: { id: string | null; onClose: () => void }) {
-  return (
-    <Dialog open={id !== null} onOpenChange={o => { if (!o) onClose() }}>
-      <DialogContent className="max-h-[92vh] gap-6 overflow-y-auto bg-background p-7 sm:max-w-5xl">{id && <Loaded key={id} id={id} />}</DialogContent>
-    </Dialog>
-  )
+  return id ? <Loaded key={id} id={id} onClose={onClose} /> : null
 }
 
-function Loaded({ id }: { id: string }) {
+function Loaded({ id, onClose }: { id: string; onClose: () => void }) {
   const { changed } = useDetail()
   const { data: a, error, loading, reload } = useLoad(() => api.application(id), [id])
   const onChanged = () => { void reload(); changed() }
 
-  if (!a) return (
-    <>
-      <DialogHeader><DialogTitle>Application</DialogTitle><DialogDescription>{loading ? 'Loading…' : 'Could not open this application.'}</DialogDescription></DialogHeader>
-      {loading ? <TableSkeleton rows={6} /> : <ErrorAlert error={error ?? 'Not found.'} />}
-    </>
-  )
-
   return (
-    <>
-      <DialogHeader className="text-left">
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 pr-8">
-          <DialogTitle className="text-3xl font-medium">{a.applicant.fullName ?? 'Unnamed student'}</DialogTitle>
-          <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-sm">{a.caseRef}</span>
-        </div>
-        <DialogDescription>{a.applicant.email ?? 'No email'}<span className="mx-2 text-border" aria-hidden>|</span>{a.program?.name ?? 'Program not resolved'}</DialogDescription>
-      </DialogHeader>
-
+    <DetailModal size="lg" onClose={onClose}
+      title={a?.applicant.fullName ?? (a ? 'Unnamed student' : 'Application')}
+      badge={a && <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-sm">{a.caseRef}</span>}
+      subtitle={a ? <>{a.applicant.email ?? 'No email'}<span className="mx-2 text-border" aria-hidden>|</span>{a.program?.name ?? 'Program not resolved'}</> : loading ? 'Loading…' : null}
+      loading={loading && !a} error={!a && !loading ? (error ?? 'Not found.') : null}>
+      {a && <>
       <Verdict a={a} />
 
       <div className="mb-10 grid gap-x-10 gap-y-8 lg:grid-cols-[1fr_22rem]">
@@ -152,6 +152,7 @@ function Loaded({ id }: { id: string }) {
       </div>
 
       <AssessmentPanel key={`${a.id}:${a.readiness.checkedAt}`} id={a.id} />
-    </>
+      </>}
+    </DetailModal>
   )
 }
