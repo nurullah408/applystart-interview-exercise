@@ -1,12 +1,12 @@
 import { AlertTriangle, ExternalLink } from 'lucide-react'
-import { api, type ProgramDetail } from '@/api'
-import DetailModal, { ModalSection } from '@/components/DetailModal'
-import { useDetail } from '@/components/detail-context'
+import type { ProgramDetail } from '@/types'
+import DetailModal, { ModalSection } from '@/components/detail-modal'
+import { useDetail } from '@/lib/detail'
 import { DeadlineBadge, ReadinessBadge, SubmissionBadge } from '@/components/status'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 import { fmtDate, fmtDateTime, relativeDay } from '@/lib/format'
-import { useLoad } from '@/lib/use-load'
+import { errorText, useProgram } from '@/lib/queries'
 
 const SOURCE_TEXT: Record<ProgramDetail['deadlineSource'], string> = {
   Api: 'Confirmed by the program directory.',
@@ -75,10 +75,10 @@ export default function ProgramDialog({ id, onClose }: { id: string | null; onCl
 }
 
 function Loaded({ id, onClose }: { id: string; onClose: () => void }) {
-  const { data, error, loading } = useLoad(() => api.program(id), [id])
+  const { data, error, isPending: loading } = useProgram(id)
   return (
     <DetailModal onClose={onClose} title={data?.name ?? 'Program'} subtitle={data?.country ?? (loading ? 'Loading…' : null)}
-      loading={loading && !data} error={!data && !loading ? (error ?? 'Not found.') : null}>
+      loading={loading} error={!data && !loading ? (errorText(error) ?? 'Not found.') : null}>
       {data && <Body p={data} />}
     </DetailModal>
   )

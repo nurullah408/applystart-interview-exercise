@@ -1,5 +1,5 @@
 import { AlertTriangle, CheckCircle2, CircleDashed, Clock, Hand, Loader2, XCircle } from 'lucide-react'
-import type { SubmissionStatus } from '@/api'
+import type { SubmissionStatus } from '@/types'
 import { Badge } from '@/components/ui/badge'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 

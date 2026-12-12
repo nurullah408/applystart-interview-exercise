@@ -23,3 +23,6 @@ export function fmtDate(date: string): string {
   const [y, m, d] = date.split('-').map(Number)
   return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 }
+
+/** The initials for a name, for forms that ask for them ("Maya Sen" gives "MS"). */
+export const initialsOf = (name: string) => name.split(/\s+/).filter(Boolean).map(w => w[0]!.toUpperCase()).join('').slice(0, 4)

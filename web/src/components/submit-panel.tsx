@@ -1,7 +1,8 @@
 import { Send } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { api, ApiError, PARTNER_MODES, type ApplicationDetail } from '@/api'
+import { ApiError, PARTNER_MODES } from '@/api'
+import type { ApplicationDetail } from '@/types'
 import { ErrorAlert } from '@/components/feedback'
 import { SubmissionBadge } from '@/components/status'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -12,16 +13,17 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { fmtDateTime } from '@/lib/format'
-import { messageOf, useLoad } from '@/lib/use-load'
+import { errorText, useSubmissions, useSubmit } from '@/lib/queries'
 
 const OUTCOME = { Accepted: ['success', 'Accepted'], Rejected: ['danger', 'Rejected'], TimedOut: ['warning', 'No answer'], Error: ['danger', 'Error'] } as const
 
-export default function SubmitPanel({ app, onChanged }: { app: ApplicationDetail; onChanged: () => void }) {
-  const history = useLoad(() => api.submissions(app.id), [app.id, app.submissionStatus])
+export default function SubmitPanel({ app }: { app: ApplicationDetail }) {
+  const history = useSubmissions(app.id)
+  const submit = useSubmit(app.id)
   const [mode, setMode] = useState('normal')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [blockers, setBlockers] = useState<{ id: string; message: string | null }[]>([])
+  const busy = submit.isPending
+  const error = errorText(submit.error)
+  const blockers = submit.error instanceof ApiError ? submit.error.blockers : []
 
   const s = app.submissionStatus
   const accepted = s === 'Accepted'
@@ -30,16 +32,15 @@ export default function SubmitPanel({ app, onChanged }: { app: ApplicationDetail
   const label = interrupted ? 'Send may have been interrupted: retry'
     : s === 'Unconfirmed' || s === 'Failed' ? 'Retry (same request key)' : s === 'RejectedByPartner' ? 'Send again (new request)' : 'Send to partner'
 
-  async function send() {
-    setBusy(true); setError(null); setBlockers([])
-    try {
-      const r = (await api.submit(app.id, mode === 'normal' ? null : mode)).submission
-      const msg = `Attempt ${r.attempt}: ${r.outcome ?? 'no outcome'}${r.partnerReference ? `, reference ${r.partnerReference}` : ''}`
-      if (r.outcome === 'Accepted') toast.success('Sent and accepted', { description: msg })
-      else if (r.outcome === 'TimedOut') toast.warning('No answer from the partner', { description: 'It may or may not have arrived. A retry reuses the same request key.' })
-      else toast.error('Not accepted', { description: msg })
-    } catch (e) { setError(messageOf(e)); if (e instanceof ApiError) setBlockers(e.blockers) }
-    finally { setBusy(false); onChanged(); void history.reload() }
+  function send() {
+    submit.mutate(mode === 'normal' ? null : mode, {
+      onSuccess: ({ submission: r }) => {
+        const msg = `Attempt ${r.attempt}: ${r.outcome ?? 'no outcome'}${r.partnerReference ? `, reference ${r.partnerReference}` : ''}`
+        if (r.outcome === 'Accepted') toast.success('Sent and accepted', { description: msg })
+        else if (r.outcome === 'TimedOut') toast.warning('No answer from the partner', { description: 'It may or may not have arrived. A retry reuses the same request key.' })
+        else toast.error('Not accepted', { description: msg })
+      },
+    })
   }
 
   return (

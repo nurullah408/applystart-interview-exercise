@@ -1,15 +1,14 @@
 import { Bot, FileText, RefreshCw, Sparkles, TextCursorInput, TriangleAlert } from 'lucide-react'
-import { useState } from 'react'
 import { toast } from 'sonner'
-import { api, type Assessment, type Finding } from '@/api'
+import type { Finding } from '@/types'
 import { ErrorAlert } from '@/components/feedback'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { fmtDateTime } from '@/lib/format'
-import { messageOf, useLoad } from '@/lib/use-load'
+import { errorText, useAssessment, useMakeAssessment } from '@/lib/queries'
 
 /** Jump to a note (id "N-04") or a record field (id "field-program") and flash it. */
-export function jumpTo(type: 'note' | 'field', ref: string) {
+function jumpTo(type: 'note' | 'field', ref: string) {
   const el = document.getElementById(type === 'note' ? ref : `field-${ref}`)
   if (!el) return
   el.scrollIntoView({ behavior: 'smooth', block: 'center' })
@@ -56,19 +55,19 @@ function friendly(reason: string | null): string {
 }
 
 export default function AssessmentPanel({ id }: { id: string }) {
-  const latest = useLoad(() => api.assessment(id), [id])
-  const [fresh, setFresh] = useState<Assessment | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const a = fresh ?? latest.data
+  // The stored assessment is refetched whenever the record changes (a hold, a send, an import invalidate its key),
+  // so isCurrent never goes stale on screen.
+  const latest = useAssessment(id)
+  const make = useMakeAssessment(id)
+  const a = latest.data ?? null
+  const busy = make.isPending
+  const error = errorText(make.error)
 
-  async function generate(refresh: boolean) {
-    setBusy(true); setError(null)
-    try {
-      const r = await api.makeAssessment(id, refresh)
-      setFresh(r)
-      toast.success(r.source === 'Claude' ? 'Assessment written by Claude' : 'Rule-based summary ready', { description: r.source === 'Rules' ? 'Claude was not used for this one.' : undefined })
-    } catch (e) { setError(messageOf(e)); toast.error('Could not get an assessment') } finally { setBusy(false) }
+  function generate(refresh: boolean) {
+    make.mutate(refresh, {
+      onSuccess: r => toast.success(r.source === 'Claude' ? 'Assessment written by Claude' : 'Rule-based summary ready', { description: r.source === 'Rules' ? 'Claude was not used for this one.' : undefined }),
+      onError: () => toast.error('Could not get an assessment'),
+    })
   }
 
   const groups = a ? [
@@ -91,9 +90,9 @@ export default function AssessmentPanel({ id }: { id: string }) {
         </div>
       </div>
 
-      <ErrorAlert error={error ?? latest.error} />
-      {latest.loading && !a && <Skeleton className="mt-4 h-24 w-full" />}
-      {!a && !latest.loading && !error && <p className="mt-4 text-sm text-muted-foreground">No assessment yet.</p>}
+      <ErrorAlert error={error ?? errorText(latest.error)} />
+      {latest.isPending && <Skeleton className="mt-4 h-24 w-full" />}
+      {!a && !latest.isPending && !error && <p className="mt-4 text-sm text-muted-foreground">No assessment yet.</p>}
 
       {a && (
         <div className="mt-5 space-y-6">

@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { PAGE_SIZES } from '@/lib/search'
 import { cn } from '@/lib/utils'
 
 declare module '@tanstack/react-table' {
@@ -29,7 +30,7 @@ declare module '@tanstack/react-table' {
 
 export interface Pagination {
   page: number; pageSize: number; total: number
-  pageSizes?: number[]
+  pageSizes?: readonly number[]
   onPage: (page: number) => void
   onPageSize: (size: number) => void
 }
@@ -71,6 +72,8 @@ export default function DataTable<T>({
   className?: string
 }) {
   const { visibility, setVisibility, reset } = useColumnVisibility(columns, storageKey)
+  // TanStack Table v8 returns functions React Compiler cannot memoise, so it skips this component: a known limit of the library, not something to fix here.
+  // oxlint-disable-next-line react/incompatible-library
   const table = useReactTable({
     data, columns, getRowId, state: { columnVisibility: visibility }, onColumnVisibilityChange: setVisibility, getCoreRowModel: getCoreRowModel(),
   })
@@ -150,7 +153,7 @@ function PageBar({ p }: { p: Pagination }) {
         <label className="flex items-center gap-2 text-muted-foreground">Per page
           <Select value={String(p.pageSize)} onValueChange={v => p.onPageSize(Number(v))}>
             <SelectTrigger className="w-[4.5rem]" aria-label="Rows per page"><SelectValue /></SelectTrigger>
-            <SelectContent>{(p.pageSizes ?? [5, 10, 25, 50]).map(n => <SelectItem key={n} value={String(n)}>{n}</SelectItem>)}</SelectContent>
+            <SelectContent>{(p.pageSizes ?? PAGE_SIZES).map(n => <SelectItem key={n} value={String(n)}>{n}</SelectItem>)}</SelectContent>
           </Select>
         </label>
         <nav className="flex items-center gap-2" aria-label="Pagination">
