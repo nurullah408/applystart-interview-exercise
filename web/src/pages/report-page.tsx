@@ -1,13 +1,14 @@
 import { RefreshCw } from 'lucide-react'
+import { getRouteApi } from '@tanstack/react-router'
 import type { ColumnDef } from '@tanstack/react-table'
-import { api, type Report } from '@/api'
-import DataTable from '@/components/DataTable'
+import type { Report } from '@/types'
+import DataTable from '@/components/data-table'
 import { ErrorAlert, PageHeader, TableSkeleton } from '@/components/feedback'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { fmtDateTime } from '@/lib/format'
-import { useLoad } from '@/lib/use-load'
+import { errorText, useReport } from '@/lib/queries'
 
 const STATUS: Record<string, ['success' | 'warning' | 'danger' | 'muted', string]> = {
   all_ready: ['success', 'All ready'], some_ready: ['warning', 'Some ready'], none_ready: ['danger', 'None ready'], no_applications: ['muted', 'No applications'],
@@ -36,16 +37,21 @@ const APPLICANT_COLUMNS: ColumnDef<ApplicantLine>[] = [
 ]
 
 export default function ReportPage() {
-  const { data, error, loading, reload } = useLoad(() => api.report())
+  const route = getRouteApi('/_app/report')
+  const { tab } = route.useSearch()
+  const navigate = route.useNavigate()
+  const report = useReport()
+  const { data, isPending: loading, isFetching } = report
+  const error = errorText(report.error)
   return (
     <>
       <PageHeader title="Report"
         description={<>Live results of the SQL in <code className="rounded bg-muted px-1 font-mono text-xs">db/report_programs.sql</code> and <code className="rounded bg-muted px-1 font-mono text-xs">db/report_applicants.sql</code>.{data && <> Generated {fmtDateTime(data.generatedAt)}.</>}</>}
-        actions={<Button variant="outline" onClick={reload}><RefreshCw />Refresh</Button>} />
+        actions={<Button variant="outline" onClick={() => void report.refetch()} disabled={isFetching}><RefreshCw className={isFetching ? 'animate-spin' : ''} />Refresh</Button>} />
       <ErrorAlert error={error} />
       {loading && !data && <TableSkeleton />}
       {data && (
-        <Tabs defaultValue="programs">
+        <Tabs value={tab ?? 'programs'} onValueChange={v => void navigate({ search: prev => ({ ...prev, tab: v === 'programs' ? undefined : (v as typeof tab) }), replace: true })}>
           <TabsList><TabsTrigger value="programs">By program</TabsTrigger><TabsTrigger value="applicants">By applicant</TabsTrigger></TabsList>
           <TabsContent value="programs" className="mt-4">
             <DataTable columns={PROGRAM_COLUMNS} data={data.programs} getRowId={p => p.program} storageKey="report.programs" />

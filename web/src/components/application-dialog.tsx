@@ -1,14 +1,13 @@
 import { CheckCircle2, FileCheck2, FileWarning, ShieldAlert, TriangleAlert } from 'lucide-react'
-import { api, type ApplicationDetail } from '@/api'
-import AssessmentPanel from '@/components/AssessmentPanel'
-import DetailModal from '@/components/DetailModal'
-import { useDetail } from '@/components/detail-context'
-import HoldPanel from '@/components/HoldPanel'
+import type { ApplicationDetail } from '@/types'
+import AssessmentPanel from '@/components/assessment-panel'
+import DetailModal from '@/components/detail-modal'
+import HoldPanel from '@/components/hold-panel'
 import { DeadlineBadge } from '@/components/status'
-import SubmitPanel from '@/components/SubmitPanel'
+import SubmitPanel from '@/components/submit-panel'
 import { Badge } from '@/components/ui/badge'
 import { fmtDateTime, fmtLegacyTime } from '@/lib/format'
-import { useLoad } from '@/lib/use-load'
+import { errorText, useApplication } from '@/lib/queries'
 
 function Row({ name, label, children }: { name: string; label: string; children: React.ReactNode }) {
   return (
@@ -112,16 +111,14 @@ export default function ApplicationDialog({ id, onClose }: { id: string | null; 
 }
 
 function Loaded({ id, onClose }: { id: string; onClose: () => void }) {
-  const { changed } = useDetail()
-  const { data: a, error, loading, reload } = useLoad(() => api.application(id), [id])
-  const onChanged = () => { void reload(); changed() }
+  const { data: a, error, isPending: loading } = useApplication(id)
 
   return (
     <DetailModal size="lg" onClose={onClose}
       title={a?.applicant.fullName ?? (a ? 'Unnamed student' : 'Application')}
       badge={a && <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-sm">{a.caseRef}</span>}
       subtitle={a ? <>{a.applicant.email ?? 'No email'}<span className="mx-2 text-border" aria-hidden>|</span>{a.program?.name ?? 'Program not resolved'}</> : loading ? 'Loading…' : null}
-      loading={loading && !a} error={!a && !loading ? (error ?? 'Not found.') : null}>
+      loading={loading} error={!a && !loading ? (errorText(error) ?? 'Not found.') : null}>
       {a && <>
       <Verdict a={a} />
 
@@ -145,8 +142,8 @@ function Loaded({ id, onClose }: { id: string; onClose: () => void }) {
           </ol>
         </section>
         <div className="space-y-6">
-          <SubmitPanel app={a} onChanged={onChanged} />
-          <HoldPanel app={a} onChanged={onChanged} />
+          <SubmitPanel app={a} />
+          <HoldPanel app={a} />
           <Record a={a} />
         </div>
       </div>

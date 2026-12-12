@@ -1,14 +1,14 @@
 import { CheckCircle2, FileSpreadsheet, Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
-import DataTable from '@/components/DataTable'
-import { useDetail } from '@/components/detail-context'
+import DataTable from '@/components/data-table'
+import { useDetail } from '@/lib/detail'
 import { toast } from 'sonner'
-import { api, type ImportCounts, type ImportIssue, type ImportReport } from '@/api'
+import type { ImportCounts, ImportIssue, ImportReport } from '@/types'
 
 type ImportedApp = ImportReport['applications'][number]
 import { EmptyState, ErrorAlert, TableSkeleton } from '@/components/feedback'
-import IssueGroups from '@/components/IssueGroups'
+import IssueGroups from '@/components/issue-groups'
 import { ReadinessBadge } from '@/components/status'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { fmtDateTime } from '@/lib/format'
-import { messageOf, useLoad } from '@/lib/use-load'
+import { errorText, useLatestImport, useRunImport } from '@/lib/queries'
 
 const COUNTS: { key: keyof ImportCounts; label: string; hint: string }[] = [
   { key: 'imported', label: 'Imported', hint: 'new applications' },
@@ -36,51 +36,56 @@ const COLUMNS: ColumnDef<ImportedApp>[] = [
     cell: ({ row: { original: a } }) => <><ReadinessBadge ready={a.isReady} />{a.blockers.map(b => <div key={b.id} className="mt-0.5 text-xs text-muted-foreground">{b.id}: {b.message}</div>)}</> },
 ]
 
-export default function ImportPanel({ onImported }: { onImported?: () => void }) {
+export default function ImportPanel() {
   const { openApplication } = useDetail()
-  const latest = useLoad(() => api.latestImport())
+  const latest = useLatestImport()
+  const runImport = useRunImport()
   const [report, setReport] = useState<ImportReport | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [pickError, setPickError] = useState<string | null>(null)
+  const busy = runImport.isPending
+  const error = pickError ?? errorText(runImport.error)
   const [fileName, setFileName] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
 
-  async function run(fn: () => Promise<ImportReport>) {
-    setBusy(true); setError(null)
-    try {
-      const r = await fn(); setReport(r); await latest.reload(); onImported?.()
-      toast.success(r.imported === 0 && r.updated === 0 ? 'Nothing changed' : 'Import finished',
-        { description: `${r.imported} imported · ${r.updated} updated · ${r.unchanged} unchanged` })
-    } catch (e) { setError(messageOf(e)); toast.error('Import failed') } finally { setBusy(false) }
+  function run(file: File | null) {
+    setPickError(null)
+    runImport.mutate(file, {
+      onSuccess: r => {
+        setReport(r)
+        toast.success(r.imported === 0 && r.updated === 0 ? 'Nothing changed' : 'Import finished',
+          { description: `${r.imported} imported, ${r.updated} updated, ${r.unchanged} unchanged` })
+      },
+      onError: () => toast.error('Import failed'),
+    })
   }
 
-  const counts: (ImportCounts & { sourceFilename: string; issues: ImportIssue[] }) | null = report ?? latest.data
+  const counts: (ImportCounts & { sourceFilename: string; issues: ImportIssue[] }) | null = report ?? latest.data ?? null
 
   return (
     <>
       <Card className="mb-6">
         <CardHeader><CardTitle>Run an import</CardTitle><CardDescription>Reads the spreadsheet without changing it, merges duplicates and flags what it cannot place. Running it again with the same file changes nothing.</CardDescription></CardHeader>
         <CardContent className="flex flex-wrap items-center gap-3">
-          <Button onClick={() => run(api.importBundled)} disabled={busy}><FileSpreadsheet />{busy ? 'Importing…' : 'Import the bundled export'}</Button>
+          <Button onClick={() => run(null)} disabled={busy}><FileSpreadsheet />{busy ? 'Importing…' : 'Import the bundled export'}</Button>
           <span className="text-sm text-muted-foreground">or</span>
           <Input ref={fileRef} type="file" accept=".xlsx" disabled={busy} aria-label="Workbook to upload" className="max-w-xs" onChange={e => setFileName(e.target.files?.[0]?.name ?? '')} />
           <Button variant="outline" disabled={busy || !fileName} onClick={() => {
             const f = fileRef.current?.files?.[0]
-            if (f) void run(() => api.importFile(f)); else setError('Choose an .xlsx workbook first.')
+            if (f) run(f); else setPickError('Choose an .xlsx workbook first.')
           }}><Upload />Upload and import</Button>
         </CardContent>
       </Card>
       <ErrorAlert error={error} title="Import failed" />
-      <ErrorAlert error={latest.error} />
+      <ErrorAlert error={errorText(latest.error)} />
 
-      {latest.loading && !counts && <TableSkeleton rows={4} />}
-      {!counts && !latest.loading && <EmptyState icon={FileSpreadsheet} title="Nothing imported yet">Run the import above to load the applications.</EmptyState>}
+      {latest.isPending && !counts && <TableSkeleton rows={4} />}
+      {!counts && !latest.isPending && <EmptyState icon={FileSpreadsheet} title="Nothing imported yet">Run the import above to load the applications.</EmptyState>}
 
       {counts && (
         <>
           <div className="mb-3 flex flex-wrap items-baseline gap-x-3">
             <h2 className="text-lg font-medium">{report ? 'This run' : 'Latest run'}</h2>
-            <span className="text-sm text-muted-foreground">{counts.sourceFilename}{!report && latest.data ? ` · ${fmtDateTime(latest.data.startedAt)}` : ''}</span>
+            <span className="text-sm text-muted-foreground">{counts.sourceFilename}{!report && latest.data ? `, ${fmtDateTime(latest.data.startedAt)}` : ''}</span>
           </div>
           <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-6">
             {COUNTS.map(c => (

@@ -1,48 +1,36 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
-import ApplicationDialog from '@/components/ApplicationDialog'
-import ProgramDialog from '@/components/ProgramDialog'
-
-interface Detail {
-  openApplication: (id: string) => void
-  openProgram: (id: string) => void
-  /** Bumps whenever something changed inside a detail modal (hold, send), so lists behind it can reload. */
-  version: number
-  changed: () => void
-}
-
-const Ctx = createContext<Detail | null>(null)
-export function useDetail(): Detail {
-  const c = useContext(Ctx)
-  if (!c) throw new Error('useDetail must be used inside DetailProvider')
-  return c
-}
+import { useCallback, useMemo } from 'react'
+import { rootRouteId, useNavigate, useSearch } from '@tanstack/react-router'
+import type { ModalSearch } from '@/lib/search'
+import ApplicationDialog from '@/components/application-dialog'
+import ProgramDialog from '@/components/program-dialog'
+import { Ctx, type Detail } from '@/lib/detail'
 
 /**
  * Every row or link that leads to an application or a program opens the same modal.
- * The open modal lives in the address (?application=… and ?program=…), so it can be linked to,
+ * The open modal lives in the address (?application=… and ?program=…, typed on the root route), so it can be linked to,
  * Back closes it, and a modal opened from another modal stacks on top of it.
  */
 export function DetailProvider({ children }: { children: React.ReactNode }) {
-  const [params, setParams] = useSearchParams()
-  const [version, setVersion] = useState(0)
-  const application = params.get('application'), program = params.get('program')
+  // Subscribe to the two modal params only, so a search or page change elsewhere does not re-render this.
+  const application = useSearch({ from: rootRouteId, select: s => s.application })
+  const program = useSearch({ from: rootRouteId, select: s => s.program })
+  const navigate = useNavigate()
 
-  const set = useCallback((key: string, id: string | null) => {
-    setParams(prev => { const n = new URLSearchParams(prev); if (id) n.set(key, id); else n.delete(key); return n })
-  }, [setParams])
+  const set = useCallback((key: keyof ModalSearch, id: string | null) => {
+    // Keep every other search param (filters, page) and change only the modal one.
+    void navigate({ to: '.', search: prev => ({ ...prev, [key]: id ?? undefined }), resetScroll: false })
+  }, [navigate])
 
   const value = useMemo<Detail>(() => ({
     openApplication: id => set('application', id),
     openProgram: id => set('program', id),
-    version, changed: () => setVersion(v => v + 1),
-  }), [set, version])
+  }), [set])
 
   return (
     <Ctx.Provider value={value}>
       {children}
-      <ProgramDialog id={program} onClose={() => set('program', null)} />
-      <ApplicationDialog id={application} onClose={() => set('application', null)} />
+      <ProgramDialog id={program ?? null} onClose={() => set('program', null)} />
+      <ApplicationDialog id={application ?? null} onClose={() => set('application', null)} />
     </Ctx.Provider>
   )
 }

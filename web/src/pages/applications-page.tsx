@@ -1,29 +1,34 @@
 import type { ColumnDef } from '@tanstack/react-table'
 import { AlertTriangle, ClipboardList, Hand, Search, Send, ShieldAlert, ShieldCheck, ShieldX, Upload } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import DataTable from '@/components/DataTable'
-import { useDetail } from '@/components/detail-context'
-import { api, type ApplicationListItem } from '@/api'
+import { getRouteApi } from '@tanstack/react-router'
+import { useMemo, useState } from 'react'
+import DataTable from '@/components/data-table'
+import { useDetail } from '@/lib/detail'
+import type { ApplicationListItem } from '@/types'
 import { EmptyState, ErrorAlert, PageHeader, TableSkeleton } from '@/components/feedback'
-import ImportPanel from '@/components/ImportPanel'
+import ImportPanel from '@/components/import-panel'
 import { ReadinessBadge, SubmissionBadge } from '@/components/status'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
-import { useLoad } from '@/lib/use-load'
+import { errorText, useApplications, useLatestImport } from '@/lib/queries'
+import { FILTER_KEYS, type Filter } from '@/lib/search'
+import { useSearchBox } from '@/lib/use-search-box'
 import { cn } from '@/lib/utils'
 
-type Filter = 'all' | 'ready' | 'notready' | 'hold' | 'attention'
 const attention = (a: ApplicationListItem) => ['Unconfirmed', 'Failed', 'RejectedByPartner'].includes(a.submissionStatus)
-const FILTERS: { key: Filter; label: string; icon: typeof Send; tone: string; test: (a: ApplicationListItem) => boolean }[] = [
-  { key: 'all', label: 'All applications', icon: ClipboardList, tone: 'text-foreground', test: () => true },
-  { key: 'ready', label: 'Ready to send', icon: ShieldCheck, tone: 'text-success-ink', test: a => a.isReady === true },
-  { key: 'notready', label: 'Not ready', icon: ShieldX, tone: 'text-danger-ink', test: a => a.isReady === false },
-  { key: 'hold', label: 'On hold', icon: Hand, tone: 'text-warning-ink', test: a => a.onHold },
-  { key: 'attention', label: 'Send needs attention', icon: ShieldAlert, tone: 'text-warning-ink', test: attention },
-]
+type FilterDef = { label: string; icon: typeof Send; tone: string; test: (a: ApplicationListItem) => boolean }
+// A Record over every Filter value: adding a filter key without defining it here is a compile error.
+const FILTER_DEFS: Record<Filter, FilterDef> = {
+  all: { label: 'All applications', icon: ClipboardList, tone: 'text-foreground', test: () => true },
+  ready: { label: 'Ready to send', icon: ShieldCheck, tone: 'text-success-ink', test: a => a.isReady === true },
+  notready: { label: 'Not ready', icon: ShieldX, tone: 'text-danger-ink', test: a => a.isReady === false },
+  hold: { label: 'On hold', icon: Hand, tone: 'text-warning-ink', test: a => a.onHold },
+  attention: { label: 'Send needs attention', icon: ShieldAlert, tone: 'text-warning-ink', test: attention },
+}
+const FILTERS = (['all', ...FILTER_KEYS] as const).map(key => ({ key, ...FILTER_DEFS[key] }))
 
 function OpenButton({ id, className, children }: { id: string; className?: string; children: React.ReactNode }) {
   const { openApplication } = useDetail()
@@ -57,25 +62,30 @@ const COLUMNS: ColumnDef<ApplicationListItem>[] = [
 ]
 
 export default function ApplicationsPage() {
-  const { data, error, loading, reload } = useLoad(() => api.applications())
-  const lastImport = useLoad(() => api.latestImport())
-  const { openApplication, version } = useDetail()
-  const first = useRef(true)
-  // Something changed inside an application modal (a hold, a send): refresh the list behind it.
-  useEffect(() => { if (first.current) { first.current = false; return } void reload(); void lastImport.reload() }, [version]) // eslint-disable-line react-hooks/exhaustive-deps
-  const [filter, setFilter] = useState<Filter>('all')
-  const [q, setQ] = useState('')
+  const applications = useApplications()
+  const { data, isPending: loading } = applications
+  const error = errorText(applications.error)
+  const lastImport = useLatestImport()
+  const { openApplication } = useDetail()
+  const route = getRouteApi('/_app/applications')
+  const { filter: urlFilter, q: urlQ = '' } = route.useSearch()
+  const navigate = route.useNavigate()
+  const filter: Filter = urlFilter ?? 'all'
+  const setFilter = (k: Filter) => void navigate({ search: prev => ({ ...prev, filter: k === 'all' ? undefined : k }), replace: true })
+  const [q, setQ] = useSearchBox(urlQ, v => void navigate({ search: prev => ({ ...prev, q: v || undefined }), replace: true }))
   const [importOpen, setImportOpen] = useState(false)
 
 
   const rows = useMemo(() => {
-    const test = FILTERS.find(f => f.key === filter)!.test
+    const test = FILTER_DEFS[filter].test
     const t = q.trim().toLowerCase()
     return (data ?? []).filter(test).filter(a =>
       !t || [a.caseRef, a.applicantName, a.applicantEmail, a.program, a.studentRef].some(v => v?.toLowerCase().includes(t)))
   }, [data, filter, q])
 
 
+  // Chip counts depend only on the data, not on the search text, so typing does not recount.
+  const counts = useMemo(() => Object.fromEntries(FILTERS.map(f => [f.key, (data ?? []).filter(f.test).length])) as Record<Filter, number>, [data])
   const needAPerson = (lastImport.data?.issues ?? []).filter(i => i.kind !== 'Merged').length
 
   return (
@@ -107,7 +117,7 @@ export default function ApplicationsPage() {
         <>
           <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="Filter applications">
             {FILTERS.map(f => {
-              const n = data.filter(f.test).length
+              const n = counts[f.key]
               return (
                 <button key={f.key} type="button" onClick={() => setFilter(f.key)} aria-pressed={filter === f.key}
                   className={cn('inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-sm transition-colors',
@@ -127,7 +137,7 @@ export default function ApplicationsPage() {
                 <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
                 <Input className="pl-9" placeholder="Search case, student, email or program" value={q} onChange={e => setQ(e.target.value)} aria-label="Search applications" />
               </div>}
-            empty={<>Nothing matches. <Button variant="link" className="h-auto p-0" onClick={() => { setFilter('all'); setQ('') }}>Clear filters</Button></>} />
+            empty={<>Nothing matches. <Button variant="link" className="h-auto p-0" onClick={() => { setQ(''); void navigate({ search: prev => ({ ...prev, filter: undefined, q: undefined }), replace: true }) }}>Clear filters</Button></>} />
         </>
       )}
 
@@ -137,7 +147,7 @@ export default function ApplicationsPage() {
             <SheetTitle>Import</SheetTitle>
             <SheetDescription>Load the legacy spreadsheet, then see what needs a person.</SheetDescription>
           </SheetHeader>
-          <div className="px-4 pb-8"><ImportPanel onImported={() => { void reload(); void lastImport.reload() }} /></div>
+          <div className="px-4 pb-8"><ImportPanel /></div>
         </SheetContent>
       </Sheet>
     </>
