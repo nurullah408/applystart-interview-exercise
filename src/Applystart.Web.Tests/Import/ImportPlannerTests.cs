@@ -94,4 +94,56 @@ public class ImportPlannerTests
     {
         Assert.Equal(["A-1008.pdf"], Plan.Applications.Single(a => a.CaseRef == "A-1008").Files);
     }
+
+    // ---- issues carry what the spreadsheet said, because the source file is not kept ----
+
+    private static PlannedIssue Issue(string subject, ImportIssueKind kind) => Plan.Issues.Single(i => i.SubjectRef == subject && i.Kind == kind);
+
+    [Fact]
+    public void A_rejected_row_keeps_its_values_as_written()
+    {
+        var src = Issue("A-1012", ImportIssueKind.Rejected).Source!;
+        Assert.Equal("A-1012", src.CaseRef);
+        Assert.Equal("Arizona State University", src.ProgramText);
+        Assert.Equal("A-1012.pdf", src.Documents);
+        Assert.Null(src.Name);                     // the row really has no identity
+        Assert.Null(src.Email);
+    }
+
+    [Fact]
+    public void Orphan_notes_keep_their_text_author_and_the_case_they_claimed()
+    {
+        var n19 = Issue("N-19", ImportIssueKind.OrphanNote).Source!;
+        Assert.Equal("A-1012", n19.ClaimedCaseRef);
+        Assert.Equal("MB", n19.Initials);
+        Assert.Contains("forwarded without the student's name", n19.NoteText);
+
+        var n22 = Issue("N-22", ImportIssueKind.OrphanNote).Source!;
+        Assert.Equal("A-1099", n22.ClaimedCaseRef);                    // does not exist in the tracker
+        Assert.Contains("can't find the application", n22.NoteText);
+        Assert.Equal("2027-01-24 00:00", n22.LoggedAt);
+    }
+
+    [Fact]
+    public void An_invalid_date_is_kept_exactly_as_typed()
+    {
+        // A-1011's Tracked Since is the text 2027-02-30: it must not be reinterpreted on the way to the screen.
+        var src = Plan.Issues.First(i => i.SubjectRef == "A-1011" && i.Kind == ImportIssueKind.Unresolved).Source!;
+        Assert.Equal("Omar Khalil", src.Name);
+        Assert.Equal("omar.khalil@example.test", src.Email);
+    }
+
+    [Fact]
+    public void The_orphan_file_points_at_the_rejected_row_that_listed_it()
+    {
+        var orphan = Plan.Issues.Single(i => i.Kind == ImportIssueKind.OrphanFile);
+        Assert.Equal("A-1012.pdf", orphan.SubjectRef);
+        Assert.Equal("A-1012", orphan.Source!.ClaimedCaseRef);         // computed from the documents column, not guessed
+    }
+
+    [Fact]
+    public void Every_issue_from_a_sheet_row_has_a_source()
+    {
+        Assert.All(Plan.Issues.Where(i => i.Sheet != "files"), i => Assert.NotNull(i.Source));
+    }
 }

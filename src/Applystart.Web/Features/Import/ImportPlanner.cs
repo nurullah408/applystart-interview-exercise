@@ -26,7 +26,7 @@ public sealed class ImportPlanner
             if (group.Key is null)
             {
                 foreach (var r in rows)
-                    plan.Issues.Add(new(Tracker, r.Row, null, ImportIssueKind.Rejected, "Row has no case reference."));
+                    plan.Issues.Add(new(Tracker, r.Row, null, ImportIssueKind.Rejected, "Row has no case reference.", RowSource(r)));
                 continue;
             }
             var caseRef = group.Key;
@@ -39,12 +39,12 @@ public sealed class ImportPlanner
             {
                 rejectedCases.Add(caseRef);
                 plan.Issues.Add(new(Tracker, first.Row, caseRef, ImportIssueKind.Rejected,
-                    "No student identity (no student ref, name or email). Confirm who this belongs to before importing."));
+                    "No student identity (no student ref, name or email). Confirm who this belongs to before importing.", RowSource(first)));
                 continue;
             }
 
             var issues = new List<PlannedIssue>();
-            void Unresolved(string reason) => issues.Add(new(Tracker, first.Row, caseRef, ImportIssueKind.Unresolved, reason));
+            void Unresolved(string reason) => issues.Add(new(Tracker, first.Row, caseRef, ImportIssueKind.Unresolved, reason, RowSource(first)));
 
             // Applicant: first non-empty value wins; a real disagreement is flagged on this case.
             var key = studentRef ?? $"email:{email}";
@@ -119,7 +119,8 @@ public sealed class ImportPlanner
                 plan.Issues.Add(new(Tracker, dup.Row, caseRef, ImportIssueKind.Merged,
                     diffs.Count == 0
                         ? $"Row {dup.Row} repeats {caseRef} (row {first.Row}) with the same values after cleanup. Merged."
-                        : $"Row {dup.Row} repeats {caseRef} (row {first.Row}) but differs in: {string.Join(", ", diffs)}. Merged, keeping the first row's values."));
+                        : $"Row {dup.Row} repeats {caseRef} (row {first.Row}) but differs in: {string.Join(", ", diffs)}. Merged, keeping the first row's values.",
+                    RowSource(dup)));
                 if (diffs.Count > 0) Unresolved($"Duplicate rows disagree on: {string.Join(", ", diffs)}.");
             }
 
@@ -130,7 +131,7 @@ public sealed class ImportPlanner
                 {
                     rejectedCases.Add(caseRef);
                     plan.Issues.Add(new(Tracker, first.Row, caseRef, ImportIssueKind.Rejected,
-                        $"The same student already has {other} for this program. An applicant can apply once per program."));
+                        $"The same student already has {other} for this program. An applicant can apply once per program.", RowSource(first)));
                     continue;
                 }
                 seenApplicantProgram[(key, pid)] = caseRef;
@@ -145,7 +146,10 @@ public sealed class ImportPlanner
         var haveApps = plan.Applications.SelectMany(a => a.Files).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var f in availableFiles.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).Where(f => !haveApps.Contains(f)))
             plan.Issues.Add(new("files", 0, f, ImportIssueKind.OrphanFile,
-                "File is not linked to any imported application (its tracker row may have been rejected)."));
+                "File is not linked to any imported application (its tracker row may have been rejected).",
+                new IssueSource(ClaimedCaseRef: wb.Applications
+                    .Where(r => Normalizers.SplitFilenames(r.Documents).Contains(f, StringComparer.OrdinalIgnoreCase))
+                    .Select(r => Normalizers.CaseRef(r.CaseRef)).FirstOrDefault(c => c is not null))));
 
         PlanNotes(wb, plan, rejectedCases);
         return plan;
@@ -153,6 +157,25 @@ public sealed class ImportPlanner
         Guid? Resolve(string? text) =>
             programsByAlias.GetValueOrDefault(Normalizers.ProgramKey(text) ?? "") is { Count: 1 } m ? m[0].Id : null;
     }
+
+    // ---- what the spreadsheet said, as written ----
+    private static IssueSource RowSource(LegacyApplicationRow r) => new(
+        CaseRef: Raw(r.CaseRef), StudentRef: Raw(r.StudentRef), Name: Raw(r.StudentName), Email: Raw(r.Email),
+        ProgramText: Raw(r.ProgramText), Documents: Raw(r.Documents));
+
+    private static IssueSource NoteSource(LegacyNoteRow n) => new(
+        NoteText: Raw(n.Text), Initials: Raw(n.Initials), LoggedAt: Raw(n.LoggedAt), ClaimedCaseRef: Raw(n.CaseRef));
+
+    /// Cell value as text, without reinterpretation: an invalid date such as 2027-02-30 stays exactly as typed.
+    private static string? Raw(object? v) => v switch
+    {
+        null => null,
+        string s => string.IsNullOrWhiteSpace(s) ? null : s.Trim(),
+        DateTime d => d.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture),
+        DateTimeOffset d => d.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture),
+        IFormattable f => f.ToString(null, System.Globalization.CultureInfo.InvariantCulture),
+        _ => v.ToString(),
+    };
 
     private static void PlanNotes(LegacyWorkbook wb, ImportPlan plan, HashSet<string> rejectedCases)
     {
@@ -165,7 +188,7 @@ public sealed class ImportPlanner
             var text = Normalizers.Clean(n.Text);
             if (noteRef is null || text is null)
             {
-                plan.Issues.Add(new(Notes, n.Row, noteRef, ImportIssueKind.Rejected, "Note has no reference or no text."));
+                plan.Issues.Add(new(Notes, n.Row, noteRef, ImportIssueKind.Rejected, "Note has no reference or no text.", NoteSource(n)));
                 continue;
             }
             if (caseRef is null || !imported.Contains(caseRef))
@@ -173,13 +196,13 @@ public sealed class ImportPlanner
                 var why = caseRef is null ? "no case reference"
                     : rejectedCases.Contains(caseRef) ? $"its application {caseRef} was not imported"
                     : $"{caseRef} does not exist in the tracker";
-                plan.Issues.Add(new(Notes, n.Row, noteRef, ImportIssueKind.OrphanNote, $"Note not attached: {why}."));
+                plan.Issues.Add(new(Notes, n.Row, noteRef, ImportIssueKind.OrphanNote, $"Note not attached: {why}.", NoteSource(n)));
                 continue;
             }
 
             var date = Normalizers.ParseDate(n.LoggedAt);
             if (date.Failed)
-                plan.Issues.Add(new(Notes, n.Row, noteRef, ImportIssueKind.Unresolved, $"Logged At: {date.Error}."));
+                plan.Issues.Add(new(Notes, n.Row, noteRef, ImportIssueKind.Unresolved, $"Logged At: {date.Error}.", NoteSource(n)));
 
             var planned = new PlannedNote(noteRef, caseRef, date.Utc, Normalizers.Clean(n.Initials), n.Text!.Trim());
             if (seen.TryGetValue(noteRef, out var prior))
@@ -187,7 +210,7 @@ public sealed class ImportPlanner
                 var same = prior.CaseRef == planned.CaseRef && prior.Text == planned.Text;
                 plan.Issues.Add(new(Notes, n.Row, noteRef, same ? ImportIssueKind.Merged : ImportIssueKind.Rejected,
                     same ? $"Note {noteRef} is listed twice with the same content. Merged."
-                         : $"Note {noteRef} is listed twice with different content. Kept the first."));
+                         : $"Note {noteRef} is listed twice with different content. Kept the first.", NoteSource(n)));
                 continue;
             }
             seen[noteRef] = planned;

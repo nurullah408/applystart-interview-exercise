@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict DTEeCE1Rf3fWaMSxDxRd4efc5OglaRq3maY3mGmVkwMQnk0VKBhbyETUsXdJegD
+\restrict p8qGmJaCyNgicEFhEsvkp4RbiRT9Ga5ruVaAFr2FDjWGaLeWaPQb8ggnNeAIAHI
 
 -- Dumped from database version 17.12 (Debian 17.12-1.pgdg13+1)
 -- Dumped by pg_dump version 17.12 (Debian 17.12-1.pgdg13+1)
@@ -105,7 +105,8 @@ CREATE TABLE public.import_issues (
     source_row integer NOT NULL,
     subject_ref text,
     kind text NOT NULL,
-    reason text NOT NULL
+    reason text NOT NULL,
+    source jsonb
 );
 
 
@@ -478,5 +479,5 @@ ALTER TABLE ONLY public.submissions
 -- PostgreSQL database dump complete
 --
 
-\unrestrict DTEeCE1Rf3fWaMSxDxRd4efc5OglaRq3maY3mGmVkwMQnk0VKBhbyETUsXdJegD
+\unrestrict p8qGmJaCyNgicEFhEsvkp4RbiRT9Ga5ruVaAFr2FDjWGaLeWaPQb8ggnNeAIAHI
 

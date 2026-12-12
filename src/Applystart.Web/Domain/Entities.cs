@@ -149,4 +149,5 @@ public class ImportIssue
     public string? SubjectRef { get; set; }
     public ImportIssueKind Kind { get; set; }
     public required string Reason { get; set; }
+    public string? Source { get; set; }                  // jsonb: the spreadsheet row as written (null on runs from before this was recorded)
 }

@@ -12,7 +12,13 @@ public sealed record PlannedApplication(
 
 public sealed record PlannedNote(string NoteRef, string CaseRef, DateTimeOffset? LoggedAt, string? Initials, string Text);
 
-public sealed record PlannedIssue(string Sheet, int Row, string? SubjectRef, ImportIssueKind Kind, string Reason);
+/// What the spreadsheet row said, kept as written (scalar strings, so plan records still compare by value).
+/// Recorded for every issue because the source file is not kept: a rejected row or an orphan note exists nowhere else afterwards.
+public sealed record IssueSource(
+    string? CaseRef = null, string? StudentRef = null, string? Name = null, string? Email = null, string? ProgramText = null,
+    string? Documents = null, string? NoteText = null, string? Initials = null, string? LoggedAt = null, string? ClaimedCaseRef = null);
+
+public sealed record PlannedIssue(string Sheet, int Row, string? SubjectRef, ImportIssueKind Kind, string Reason, IssueSource? Source = null);
 
 public sealed class ImportPlan
 {
