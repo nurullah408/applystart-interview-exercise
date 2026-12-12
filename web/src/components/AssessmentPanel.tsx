@@ -3,8 +3,6 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { api, type Assessment, type Finding } from '@/api'
 import { ErrorAlert } from '@/components/feedback'
-import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { fmtDateTime } from '@/lib/format'
@@ -18,29 +16,32 @@ export function jumpTo(type: 'note' | 'field', ref: string) {
   el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash')
 }
 
-function Findings({ title, tone, items, empty }: { title: string; tone: string; items: Finding[]; empty: string }) {
+const TONE = {
+  warning: 'border-warning', danger: 'border-danger', info: 'border-info',
+} as const
+
+function Findings({ title, tone, items }: { title: string; tone: keyof typeof TONE; items: Finding[] }) {
+  if (items.length === 0) return null
   return (
-    <section aria-label={title}>
-      <h3 className={`mb-2 flex items-center gap-2 text-sm font-medium ${tone}`}>{title}<span className="rounded-full bg-card px-1.5 text-xs text-muted-foreground">{items.length}</span></h3>
-      {items.length === 0 ? <p className="text-sm text-muted-foreground">{empty}</p> : (
-        <ul className="space-y-2.5">
-          {items.map((f, i) => (
-            <li key={i} className="rounded-lg border bg-card p-3 text-sm shadow-card">
-              <p>{f.summary}</p>
-              <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                <span className="text-xs text-muted-foreground">Based on</span>
-                {f.evidence.map(e => (
-                  <button key={e.type + e.ref} type="button" onClick={() => jumpTo(e.type, e.ref)}
-                    title={e.type === 'note' ? 'Jump to this note' : 'Jump to this field'}
-                    className="inline-flex items-center gap-1 rounded-md border border-advisory/40 bg-advisory-soft px-1.5 py-0.5 font-mono text-xs text-advisory-ink hover:bg-advisory/20">
-                    {e.type === 'note' ? <FileText className="size-3" aria-hidden /> : <TextCursorInput className="size-3" aria-hidden />}{e.ref}
-                  </button>
-                ))}
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+    <section aria-label={title} className="space-y-3">
+      <h4 className="text-sm font-medium">{title} <span className="font-normal text-muted-foreground">({items.length})</span></h4>
+      <ul className="space-y-4">
+        {items.map((f, i) => (
+          <li key={i} className={`max-w-prose border-l-2 pl-4 ${TONE[tone]}`}>
+            <p className="text-sm">{f.summary}</p>
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+              From
+              {f.evidence.map(e => (
+                <button key={e.type + e.ref} type="button" onClick={() => jumpTo(e.type, e.ref)}
+                  title={e.type === 'note' ? 'Jump to this note' : 'Jump to this field'}
+                  className="inline-flex items-center gap-1 rounded-md bg-advisory-soft px-1.5 py-0.5 font-mono text-advisory-ink hover:bg-advisory/20">
+                  {e.type === 'note' ? <FileText className="size-3" aria-hidden /> : <TextCursorInput className="size-3" aria-hidden />}{e.ref}
+                </button>
+              ))}
+            </div>
+          </li>
+        ))}
+      </ul>
     </section>
   )
 }
@@ -70,17 +71,23 @@ export default function AssessmentPanel({ id }: { id: string }) {
     } catch (e) { setError(messageOf(e)); toast.error('Could not get an assessment') } finally { setBusy(false) }
   }
 
+  const groups = a ? [
+    { title: 'Follow up', tone: 'warning' as const, items: a.result.followUps },
+    { title: 'Conflicting information', tone: 'danger' as const, items: a.result.conflicts },
+    { title: 'Unclear', tone: 'info' as const, items: a.result.unclear },
+  ] : []
+  const empty = groups.filter(g => g.items.length === 0).map(g => g.title.toLowerCase())
+
   return (
-    <section className="advisory-frame p-5" aria-label="Assessment">
+    <section className="border-t pt-6" aria-labelledby="assessment-h">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <Badge variant="advisory"><Sparkles />Advisory only, does not change readiness</Badge>
-          <h2 className="mt-2 text-lg font-medium">Assessment of this application and its notes</h2>
-          <p className="text-sm text-muted-foreground">Reads this record and every note on it, and points out what still needs a person.</p>
+          <h2 id="assessment-h" className="flex items-center gap-2 text-base font-medium"><Sparkles className="size-4 text-advisory-ink" aria-hidden />Assessment</h2>
+          <p className="mt-0.5 text-sm text-muted-foreground">Reads this record and its notes, and points out what still needs a person. Advisory only: it never changes readiness.</p>
         </div>
         <div className="flex gap-2">
-          <Button onClick={() => generate(false)} disabled={busy}><Bot />{busy ? 'Working…' : a ? 'Refresh assessment' : 'Get assessment'}</Button>
-          {a && <Button variant="outline" onClick={() => generate(true)} disabled={busy} title="Ignore the saved result and ask again, even if nothing has changed"><RefreshCw />Ask again anyway</Button>}
+          <Button size="sm" onClick={() => generate(false)} disabled={busy}><Bot />{busy ? 'Working…' : a ? 'Refresh assessment' : 'Get assessment'}</Button>
+          {a && <Button size="sm" variant="ghost" onClick={() => generate(true)} disabled={busy} title="Ignore the saved result and ask again, even if nothing has changed"><RefreshCw />Ask again anyway</Button>}
         </div>
       </div>
 
@@ -89,38 +96,33 @@ export default function AssessmentPanel({ id }: { id: string }) {
       {!a && !latest.loading && !error && <p className="mt-4 text-sm text-muted-foreground">No assessment yet.</p>}
 
       {a && (
-        <div className="mt-4 space-y-4">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            {a.source === 'Claude'
-              ? <Badge variant="advisory"><Bot />Written by Claude{a.model ? ` (${a.model})` : ''}</Badge>
-              : <Badge variant="warning"><TriangleAlert />Rule-based summary, not AI</Badge>}
-            <span>{fmtDateTime(a.generatedAt)}. {a.notesConsidered} note{a.notesConsidered === 1 ? '' : 's'} read.
-              {a.fromCache && a.isCurrent ? ' Saved result: nothing has changed since.' : ''}</span>
-          </div>
-
+        <div className="mt-5 space-y-6">
           {!a.isCurrent && (
-            <Alert variant="destructive" role="alert"><TriangleAlert />
-              <AlertDescription>The record changed after this was written (a hold, a note, a file or a deadline). Do not rely on it: get a new assessment.</AlertDescription>
-            </Alert>
+            <p role="alert" className="flex max-w-prose items-start gap-2 border-l-2 border-danger pl-3 text-sm text-danger-ink"><TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+              The record changed after this was written (a hold, a note, a file or a deadline). Do not rely on it: refresh the assessment.</p>
           )}
           {a.source === 'Rules' && (
-            <Alert variant="warning"><TriangleAlert />
-              <AlertDescription>
-                <p>{friendly(a.fallbackReason)}</p>
-                {a.fallbackReason && <details className="mt-1 text-xs text-muted-foreground"><summary className="cursor-pointer">Technical detail</summary><p className="mt-1 break-all">{a.fallbackReason}</p></details>}
-                <p className="mt-1">This basic summary flags notes that look open and obvious gaps. It cannot tell when a later note closed an earlier one, so read the note history.</p>
-              </AlertDescription>
-            </Alert>
+            <div className="max-w-prose border-l-2 border-warning pl-3 text-sm text-warning-ink">
+              <p>{friendly(a.fallbackReason)}</p>
+              <p className="mt-1 text-muted-foreground">It flags notes that look open and obvious gaps, but cannot tell when a later note closed an earlier one, so read the note history.</p>
+              {a.fallbackReason && <details className="mt-1 text-xs text-muted-foreground"><summary className="cursor-pointer">Technical detail</summary><p className="mt-1 break-all">{a.fallbackReason}</p></details>}
+            </div>
           )}
 
-          <p className="rounded-lg bg-card p-3 text-sm font-medium shadow-card">{a.result.overview}</p>
-          <div className="grid gap-5 lg:grid-cols-3">
-            <Findings title="Follow up" tone="text-warning-ink" items={a.result.followUps} empty="Nothing open found." />
-            <Findings title="Conflicting information" tone="text-danger-ink" items={a.result.conflicts} empty="No conflicts found." />
-            <Findings title="Unclear" tone="text-info-ink" items={a.result.unclear} empty="Nothing unclear." />
+          <p className="max-w-prose font-heading text-lg leading-snug">{a.result.overview}</p>
+
+          <div className="space-y-6">
+            {groups.map(g => <Findings key={g.title} {...g} />)}
+            {empty.length > 0 && <p className="text-sm text-muted-foreground">Nothing found under {empty.join(', ')}.</p>}
           </div>
-          {a.droppedFindings > 0 && <p className="text-xs text-muted-foreground">{a.droppedFindings} finding(s) were removed because they cited nothing that exists on this application.</p>}
-          {a.inputTokens != null && <p className="text-xs text-muted-foreground">{a.inputTokens} tokens in, {a.outputTokens} out.</p>}
+
+          <p className="text-xs text-muted-foreground">
+            {a.source === 'Claude' ? `Written by Claude${a.model ? ` (${a.model})` : ''}` : 'Rule-based summary, not AI'}, {fmtDateTime(a.generatedAt)}.
+            {' '}{a.notesConsidered} note{a.notesConsidered === 1 ? '' : 's'} read.
+            {a.fromCache && a.isCurrent ? ' Saved result: nothing has changed since.' : ''}
+            {a.droppedFindings > 0 ? ` ${a.droppedFindings} finding(s) were removed because they cited nothing that exists on this application.` : ''}
+            {a.inputTokens != null ? ` ${a.inputTokens} tokens in, ${a.outputTokens} out.` : ''}
+          </p>
         </div>
       )}
     </section>
