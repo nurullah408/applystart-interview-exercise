@@ -1,10 +1,10 @@
 import { RefreshCw } from 'lucide-react'
-import { api } from '@/api'
+import type { ColumnDef } from '@tanstack/react-table'
+import { api, type Report } from '@/api'
+import DataTable from '@/components/DataTable'
 import { ErrorAlert, PageHeader, TableSkeleton } from '@/components/feedback'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { fmtDateTime } from '@/lib/format'
 import { useLoad } from '@/lib/use-load'
@@ -12,6 +12,28 @@ import { useLoad } from '@/lib/use-load'
 const STATUS: Record<string, ['success' | 'warning' | 'danger' | 'muted', string]> = {
   all_ready: ['success', 'All ready'], some_ready: ['warning', 'Some ready'], none_ready: ['danger', 'None ready'], no_applications: ['muted', 'No applications'],
 }
+
+type ProgramLine = Report['programs'][number]
+type ApplicantLine = Report['applicants'][number]
+
+const PROGRAM_COLUMNS: ColumnDef<ProgramLine>[] = [
+  { id: 'program', header: 'Program', enableHiding: false, cell: ({ row: { original: p } }) => <span className="font-medium">{p.program}</span> },
+  { id: 'applications', header: 'Applications', meta: { align: 'right' }, cell: ({ row: { original: p } }) => <span className="tabular-nums">{p.applications}</span> },
+  { id: 'ready', header: 'Ready', meta: { align: 'right' }, cell: ({ row: { original: p } }) => <span className="tabular-nums text-success-ink">{p.ready}</span> },
+  { id: 'notReady', header: 'Not ready', meta: { align: 'right' }, cell: ({ row: { original: p } }) => <span className="tabular-nums text-danger-ink">{p.notReady}</span> },
+  { id: 'multi', header: '2+ files', meta: { align: 'right' }, cell: ({ row: { original: p } }) => <span className="tabular-nums">{p.withMultipleFiles}</span> },
+  { id: 'elsewhere', header: 'Also elsewhere', meta: { align: 'right', label: 'Also elsewhere (applicants who also apply to another program)' }, cell: ({ row: { original: p } }) => <span className="tabular-nums">{p.applicantsAlsoElsewhere}</span> },
+  { id: 'multiElsewhere', header: '…with 2+ files', meta: { align: 'right', label: 'Also elsewhere, with 2+ files here' }, cell: ({ row: { original: p } }) => <span className="tabular-nums">{p.multiFileApplicantsAlsoElsewhere}</span> },
+]
+
+const APPLICANT_COLUMNS: ColumnDef<ApplicantLine>[] = [
+  { id: 'student', header: 'Student', enableHiding: false, cell: ({ row: { original: a } }) => <span className="font-mono text-sm">{a.studentRef}</span> },
+  { id: 'name', header: 'Name', cell: ({ row: { original: a } }) => <span className="font-medium">{a.fullName ?? '—'}</span> },
+  { id: 'applications', header: 'Applications', meta: { align: 'right' }, cell: ({ row: { original: a } }) => <span className="tabular-nums">{a.applications}</span> },
+  { id: 'ready', header: 'Ready', meta: { align: 'right' }, cell: ({ row: { original: a } }) => <span className="tabular-nums">{a.readyApplications}</span> },
+  { id: 'status', header: 'Status', cell: ({ row: { original: a } }) => { const [variant, label] = STATUS[a.status] ?? ['muted', a.status]; return <Badge variant={variant}>{label}</Badge> } },
+  { id: 'detail', header: 'Detail', meta: { wrap: true }, cell: ({ row: { original: a } }) => <span className="text-xs text-muted-foreground">{a.detail}</span> },
+]
 
 export default function ReportPage() {
   const { data, error, loading, reload } = useLoad(() => api.report())
@@ -25,50 +47,11 @@ export default function ReportPage() {
       {data && (
         <Tabs defaultValue="programs">
           <TabsList><TabsTrigger value="programs">By program</TabsTrigger><TabsTrigger value="applicants">By applicant</TabsTrigger></TabsList>
-          <TabsContent value="programs">
-            <Card><CardContent className="pt-2">
-              <Table>
-                <TableHeader><TableRow>
-                  <TableHead>Program</TableHead><TableHead className="text-right">Applications</TableHead><TableHead className="text-right">Ready</TableHead><TableHead className="text-right">Not ready</TableHead>
-                  <TableHead className="text-right">2+ files</TableHead>
-                  <TableHead className="text-right" title="Applicants of this program who also apply to another program">Also elsewhere</TableHead>
-                  <TableHead className="text-right" title="The same, only for applicants whose application here has more than one file">…with 2+ files</TableHead>
-                </TableRow></TableHeader>
-                <TableBody>
-                  {data.programs.map(p => (
-                    <TableRow key={p.program}>
-                      <TableCell className="font-medium">{p.program}</TableCell>
-                      <TableCell className="text-right tabular-nums">{p.applications}</TableCell>
-                      <TableCell className="text-right tabular-nums text-success-ink">{p.ready}</TableCell>
-                      <TableCell className="text-right tabular-nums text-danger-ink">{p.notReady}</TableCell>
-                      <TableCell className="text-right tabular-nums">{p.withMultipleFiles}</TableCell>
-                      <TableCell className="text-right tabular-nums">{p.applicantsAlsoElsewhere}</TableCell>
-                      <TableCell className="text-right tabular-nums">{p.multiFileApplicantsAlsoElsewhere}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </CardContent></Card>
+          <TabsContent value="programs" className="mt-4">
+            <DataTable columns={PROGRAM_COLUMNS} data={data.programs} getRowId={p => p.program} storageKey="report.programs" />
           </TabsContent>
-          <TabsContent value="applicants">
-            <Card><CardContent className="pt-2">
-              <Table>
-                <TableHeader><TableRow><TableHead>Student</TableHead><TableHead>Name</TableHead><TableHead className="text-right">Applications</TableHead><TableHead className="text-right">Ready</TableHead><TableHead>Status</TableHead><TableHead>Detail</TableHead></TableRow></TableHeader>
-                <TableBody>
-                  {data.applicants.map(a => {
-                    const [variant, label] = STATUS[a.status] ?? ['muted', a.status]
-                    return (
-                      <TableRow key={a.studentRef}>
-                        <TableCell className="font-mono text-sm">{a.studentRef}</TableCell><TableCell className="font-medium">{a.fullName ?? '—'}</TableCell>
-                        <TableCell className="text-right tabular-nums">{a.applications}</TableCell><TableCell className="text-right tabular-nums">{a.readyApplications}</TableCell>
-                        <TableCell><Badge variant={variant}>{label}</Badge></TableCell>
-                        <TableCell className="whitespace-normal text-xs text-muted-foreground">{a.detail}</TableCell>
-                      </TableRow>
-                    )
-                  })}
-                </TableBody>
-              </Table>
-            </CardContent></Card>
+          <TabsContent value="applicants" className="mt-4">
+            <DataTable columns={APPLICANT_COLUMNS} data={data.applicants} getRowId={a => a.studentRef} storageKey="report.applicants" />
           </TabsContent>
         </Tabs>
       )}

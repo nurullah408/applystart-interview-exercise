@@ -38,7 +38,21 @@
   --topbar: var(--brand-slate-deep);
   --topbar-foreground: var(--neutral-0);
   --topbar-muted: var(--neutral-300);
+
+  /* Sidebar: deep slate, white text (>= 12:1), coral only as the accent mark on the active item */
+  --sidebar: var(--brand-slate-deep);
+  --sidebar-foreground: var(--neutral-0);
+  --sidebar-muted: var(--neutral-300);                                   /* 7.2:1 on the sidebar */
+  --sidebar-primary: var(--brand-coral);
+  --sidebar-primary-foreground: var(--brand-slate-deep);
+  --sidebar-accent: color-mix(in srgb, var(--neutral-0) 12%, transparent);
+  --sidebar-accent-foreground: var(--neutral-0);
+  --sidebar-border: color-mix(in srgb, var(--neutral-0) 14%, transparent);
+  --sidebar-ring: var(--brand-coral);
 }
+
+/* shadcn components carry dark: classes; only apply them under an explicit .dark class (there is no dark mode yet) */
+@custom-variant dark (&:is(.dark *));
 
 @theme inline {
   --color-background: var(--background);
@@ -67,6 +81,15 @@
   --color-danger: var(--danger);     --color-danger-soft: var(--danger-soft);     --color-danger-ink: var(--danger-ink);
   --color-info: var(--info);         --color-info-soft: var(--info-soft);         --color-info-ink: var(--info-ink);
   --color-advisory: var(--advisory); --color-advisory-soft: var(--advisory-soft); --color-advisory-ink: var(--advisory-ink);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
   --color-topbar: var(--topbar);
   --color-topbar-foreground: var(--topbar-foreground);
   --color-topbar-muted: var(--topbar-muted);

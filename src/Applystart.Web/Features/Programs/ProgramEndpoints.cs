@@ -9,12 +9,12 @@ public static class ProgramEndpoints
     {
         var g = app.MapGroup("/api/programs");
 
-        g.MapGet("/", async (AppDbContext db, CancellationToken ct) =>
-            Results.Ok((await db.Programs.AsNoTracking().OrderBy(p => p.Name).ToListAsync(ct)).Select(p => new
-            {
-                p.Id, p.Name, p.Country, deadline = p.Deadline.ToString("yyyy-MM-dd"),
-                deadlineSource = p.DeadlineSource.ToString(), p.StudyQaId, p.SourceUrl, p.SyncedAt,
-            })));
+        // ?search=&page=&pageSize= : search by name, country or any spelling staff use for it.
+        g.MapGet("/", async (string? search, int? page, int? pageSize, ProgramQueries q, CancellationToken ct) =>
+            Results.Ok(await q.ListAsync(search, page ?? 1, pageSize ?? 10, ct)));
+
+        g.MapGet("/{id:guid}", async (Guid id, ProgramQueries q, CancellationToken ct) =>
+            await q.GetAsync(id, ct) is { } d ? Results.Ok(d) : Results.NotFound());
 
         // Pulls fresh data from the third-party API. Rate limited upstream, so one run at a time.
         g.MapPost("/sync", async (ProgramSyncService svc, CancellationToken ct) =>

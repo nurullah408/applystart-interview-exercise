@@ -229,6 +229,10 @@ namespace Applystart.Web.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("sheet");
 
+                    b.Property<string>("Source")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("source");
+
                     b.Property<int>("SourceRow")
                         .HasColumnType("integer")
                         .HasColumnName("source_row");

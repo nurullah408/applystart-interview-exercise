@@ -19,10 +19,9 @@ public sealed record ImportReport(
     int Imported, int Updated, int Unchanged, int Merged, int Rejected, int Unresolved,
     IReadOnlyList<ImportIssueDto> Issues, IReadOnlyList<ImportedApplicationDto> Applications);
 
-public sealed record ImportIssueDto(string Sheet, int Row, string? SubjectRef, string Kind, string Reason);
 public sealed record RuleDto(string Id, string Message);
 public sealed record ImportedApplicationDto(
-    Guid Id, string CaseRef, string? ApplicantName, string? Program, string Change,
+    Guid Id, string CaseRef, string? ApplicantName, string? ApplicantEmail, string? Program, string Change,
     bool IsReady, IReadOnlyList<RuleDto> Blockers, IReadOnlyList<RuleDto> Warnings);
 
 /// Applies an ImportPlan to the database in ONE transaction, then checks readiness automatically.
@@ -53,7 +52,7 @@ public sealed class ImportService(
         var run = new ImportRun { SourceFilename = sourceFilename, SourceSha256 = sha, StartedAt = clock.GetUtcNow() };
         db.ImportRuns.Add(run);
         foreach (var i in plan.Issues)
-            run.Issues.Add(new ImportIssue { Sheet = i.Sheet, SourceRow = i.Row, SubjectRef = i.SubjectRef, Kind = i.Kind, Reason = i.Reason });
+            run.Issues.Add(new ImportIssue { Sheet = i.Sheet, SourceRow = i.Row, SubjectRef = i.SubjectRef, Kind = i.Kind, Reason = i.Reason, Source = ImportIssueView.Serialize(i.Source) });
 
         var applicantByKey = await UpsertApplicantsAsync(plan, ct);
         var changes = await UpsertApplicationsAsync(plan, applicantByKey, diskFiles, storageRoot, ct);
@@ -75,7 +74,7 @@ public sealed class ImportService(
         var apps = changes.Values.OrderBy(c => c.App.LegacyCaseRef, StringComparer.Ordinal).Select(c =>
         {
             var o = outcomes[c.App.Id];
-            return new ImportedApplicationDto(c.App.Id, c.App.LegacyCaseRef, c.App.Applicant.FullName,
+            return new ImportedApplicationDto(c.App.Id, c.App.LegacyCaseRef, c.App.Applicant.FullName, c.App.Applicant.Email,
                 c.App.ProgramId is { } pid ? programNames[pid] : null, c.Change, o.IsReady,
                 o.Failures.Where(f => f.Severity == RuleSeverity.Blocking).Select(f => new RuleDto(f.Id, f.Message!)).ToList(),
                 o.Failures.Where(f => f.Severity == RuleSeverity.Warning).Select(f => new RuleDto(f.Id, f.Message!)).ToList());
@@ -83,7 +82,7 @@ public sealed class ImportService(
 
         return new ImportReport(run.Id, sourceFilename, sha, run.Imported, run.Updated, run.Unchanged,
             run.Merged, run.Rejected, run.Unresolved,
-            plan.Issues.Select(i => new ImportIssueDto(i.Sheet, i.Row, i.SubjectRef, i.Kind.ToString(), i.Reason)).ToList(), apps);
+            await ImportIssueView.BuildAsync(db, run.Issues, ct), apps);
     }
 
     private async Task<Dictionary<string, Applicant>> UpsertApplicantsAsync(ImportPlan plan, CancellationToken ct)

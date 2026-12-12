@@ -4,7 +4,8 @@
   html { -webkit-font-smoothing: antialiased; }
   body { @apply bg-background text-foreground font-sans text-[15px] leading-relaxed; }
   h1, h2, h3, h4 { font-family: var(--font-heading); @apply font-medium tracking-tight; }
-  a { @apply text-link underline-offset-2 hover:underline; }
+  /* Plain text links only. Components that style their own anchors (sidebar items, buttons) carry data-slot and keep their own colours. */
+  a:where(:not([data-slot])) { @apply text-link underline-offset-2 hover:underline; }
   :focus-visible { @apply outline-2 outline-offset-2 outline-ring; }   /* visible keyboard focus everywhere */
   ::selection { background: color-mix(in srgb, var(--brand) 25%, transparent); }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }

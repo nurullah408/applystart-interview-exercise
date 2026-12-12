@@ -48,6 +48,8 @@ public sealed class ApplicationQueryTests : IAsyncLifetime, IDisposable
         Assert.Contains(a1008.Blockers, b => b.Id == "R5");
         Assert.Equal(["N-20"], await NoteRefs("A-1013"));
         Assert.Equal(1, list.Single(a => a.CaseRef == "A-1013").NoteCount);
+        Assert.Equal("maya.sen@example.test", list.Single(a => a.CaseRef == "A-1001").ApplicantEmail);
+        Assert.Null(list.Single(a => a.CaseRef == "A-1010").ApplicantEmail);          // the one applicant with no email
     }
 
     private async Task<string[]> NoteRefs(string caseRef)

@@ -1,16 +1,20 @@
-import { CheckCircle2, FileSpreadsheet, GitMerge, Upload } from 'lucide-react'
+import { CheckCircle2, FileSpreadsheet, Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import type { ColumnDef } from '@tanstack/react-table'
+import DataTable from '@/components/DataTable'
+import { useDetail } from '@/components/detail-context'
 import { toast } from 'sonner'
 import { api, type ImportCounts, type ImportIssue, type ImportReport } from '@/api'
-import { EmptyState, ErrorAlert, PageHeader, TableSkeleton } from '@/components/feedback'
+
+type ImportedApp = ImportReport['applications'][number]
+import { EmptyState, ErrorAlert, TableSkeleton } from '@/components/feedback'
+import IssueGroups from '@/components/IssueGroups'
 import { ReadinessBadge } from '@/components/status'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { fmtDateTime } from '@/lib/format'
 import { messageOf, useLoad } from '@/lib/use-load'
 
@@ -22,9 +26,18 @@ const COUNTS: { key: keyof ImportCounts; label: string; hint: string }[] = [
   { key: 'rejected', label: 'Rejected', hint: 'could not be imported' },
   { key: 'unresolved', label: 'Unresolved', hint: 'needs a person' },
 ]
-const KIND: Record<string, 'info' | 'danger' | 'warning' | 'muted'> = { Merged: 'info', Rejected: 'danger', Unresolved: 'warning', OrphanNote: 'warning', OrphanFile: 'warning' }
 
-export default function ImportPage() {
+const COLUMNS: ColumnDef<ImportedApp>[] = [
+  { id: 'case', header: 'Case', enableHiding: false, cell: ({ row: { original: a } }) => <span className="font-mono text-link">{a.caseRef}</span> },
+  { id: 'student', header: 'Student', cell: ({ row: { original: a } }) => <><div className="font-medium">{a.applicantName ?? '—'}</div><div className="text-xs text-muted-foreground">{a.applicantEmail ?? 'no email'}</div></> },
+  { id: 'program', header: 'Program', cell: ({ row: { original: a } }) => a.program ?? <span className="text-muted-foreground">not resolved</span> },
+  { id: 'change', header: 'Change', cell: ({ row: { original: a } }) => <Badge variant="muted">{a.change}</Badge> },
+  { id: 'readiness', header: 'Readiness', meta: { wrap: true },
+    cell: ({ row: { original: a } }) => <><ReadinessBadge ready={a.isReady} />{a.blockers.map(b => <div key={b.id} className="mt-0.5 text-xs text-muted-foreground">{b.id}: {b.message}</div>)}</> },
+]
+
+export default function ImportPanel({ onImported }: { onImported?: () => void }) {
+  const { openApplication } = useDetail()
   const latest = useLoad(() => api.latestImport())
   const [report, setReport] = useState<ImportReport | null>(null)
   const [busy, setBusy] = useState(false)
@@ -35,7 +48,7 @@ export default function ImportPage() {
   async function run(fn: () => Promise<ImportReport>) {
     setBusy(true); setError(null)
     try {
-      const r = await fn(); setReport(r); await latest.reload()
+      const r = await fn(); setReport(r); await latest.reload(); onImported?.()
       toast.success(r.imported === 0 && r.updated === 0 ? 'Nothing changed' : 'Import finished',
         { description: `${r.imported} imported · ${r.updated} updated · ${r.unchanged} unchanged` })
     } catch (e) { setError(messageOf(e)); toast.error('Import failed') } finally { setBusy(false) }
@@ -45,10 +58,8 @@ export default function ImportPage() {
 
   return (
     <>
-      <PageHeader title="Import" description="Reads the legacy spreadsheet without changing it, merges duplicates, flags what it cannot place, then checks readiness for every application. Running it again with the same file changes nothing." />
-
       <Card className="mb-6">
-        <CardHeader><CardTitle>Run an import</CardTitle><CardDescription>Use the export bundled with the project, or upload another .xlsx.</CardDescription></CardHeader>
+        <CardHeader><CardTitle>Run an import</CardTitle><CardDescription>Reads the spreadsheet without changing it, merges duplicates and flags what it cannot place. Running it again with the same file changes nothing.</CardDescription></CardHeader>
         <CardContent className="flex flex-wrap items-center gap-3">
           <Button onClick={() => run(api.importBundled)} disabled={busy}><FileSpreadsheet />{busy ? 'Importing…' : 'Import the bundled export'}</Button>
           <span className="text-sm text-muted-foreground">or</span>
@@ -83,27 +94,9 @@ export default function ImportPage() {
           {report && counts.imported === 0 && counts.updated === 0 &&
             <Alert variant="success" className="mb-4"><CheckCircle2 /><AlertDescription>Nothing changed: every record was already up to date.</AlertDescription></Alert>}
 
-          <Card className="mb-6">
-            <CardHeader><CardTitle className="flex items-center gap-2"><GitMerge className="size-4" aria-hidden />Needs a person ({counts.issues.length})</CardTitle>
-              <CardDescription>Records the import merged, rejected or could not place. Nothing here was guessed.</CardDescription></CardHeader>
-            <CardContent>
-              {counts.issues.length === 0 ? <p className="text-sm text-muted-foreground">No issues.</p> : (
-                <Table>
-                  <TableHeader><TableRow><TableHead>Kind</TableHead><TableHead>Where</TableHead><TableHead>Record</TableHead><TableHead>What to do</TableHead></TableRow></TableHeader>
-                  <TableBody>
-                    {counts.issues.map((i, n) => (
-                      <TableRow key={n}>
-                        <TableCell><Badge variant={KIND[i.kind] ?? 'muted'}>{i.kind}</Badge></TableCell>
-                        <TableCell className="text-sm text-muted-foreground">{i.sheet} row {i.row}</TableCell>
-                        <TableCell className="font-mono text-sm">{i.subjectRef ?? '—'}</TableCell>
-                        <TableCell className="whitespace-normal">{i.reason}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              )}
-            </CardContent>
-          </Card>
+          <h2 className="mb-1 text-lg font-medium">Needs a person ({counts.issues.filter(i => i.kind !== 'Merged').length})</h2>
+          <p className="mb-4 text-sm text-muted-foreground">Everything the import could not decide for itself, with who it is about and what to do next. Nothing was guessed.</p>
+          <div className="mb-6"><IssueGroups issues={counts.issues} /></div>
         </>
       )}
 
@@ -111,21 +104,7 @@ export default function ImportPage() {
         <Card>
           <CardHeader><CardTitle>Readiness after import</CardTitle><CardDescription>Checked automatically for every application.</CardDescription></CardHeader>
           <CardContent>
-            <Table>
-              <TableHeader><TableRow><TableHead>Case</TableHead><TableHead>Student</TableHead><TableHead>Program</TableHead><TableHead>Change</TableHead><TableHead>Readiness</TableHead></TableRow></TableHeader>
-              <TableBody>
-                {report.applications.map(a => (
-                  <TableRow key={a.id}>
-                    <TableCell className="font-mono"><Link to={`/applications/${a.id}`}>{a.caseRef}</Link></TableCell>
-                    <TableCell>{a.applicantName ?? '—'}</TableCell>
-                    <TableCell>{a.program ?? <span className="text-muted-foreground">not resolved</span>}</TableCell>
-                    <TableCell><Badge variant="muted">{a.change}</Badge></TableCell>
-                    <TableCell className="whitespace-normal"><ReadinessBadge ready={a.isReady} />
-                      {a.blockers.map(b => <div key={b.id} className="mt-0.5 text-xs text-muted-foreground">{b.id}: {b.message}</div>)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <DataTable columns={COLUMNS} data={report.applications} getRowId={a => a.id} storageKey="import.applications" onRowClick={a => openApplication(a.id)} />
           </CardContent>
         </Card>
       )}

@@ -9,7 +9,7 @@ namespace Applystart.Web.Features.Applications;
 public sealed record ReadinessDto(bool? IsReady, DateTimeOffset? CheckedAt, IReadOnlyList<RuleResult> Blockers, IReadOnlyList<RuleResult> Warnings);
 
 public sealed record ApplicationListItem(
-    Guid Id, string CaseRef, string? ApplicantName, string StudentRef, string? Program,
+    Guid Id, string CaseRef, string? ApplicantName, string? ApplicantEmail, string StudentRef, string? Program,
     bool? IsReady, DateTimeOffset? CheckedAt, IReadOnlyList<RuleResult> Blockers, IReadOnlyList<RuleResult> Warnings,
     bool OnHold, string? HoldReason, string SubmissionStatus,
     int FileCount, int FilesPresent, int NoteCount, string? LatestOutcome);
@@ -43,7 +43,7 @@ public sealed class ApplicationQueries(AppDbContext db)
         {
             var r = ReadinessOf(a.Readiness);
             var latest = a.Submissions.OrderByDescending(s => s.Attempt).FirstOrDefault();
-            return new ApplicationListItem(a.Id, a.LegacyCaseRef, a.Applicant.FullName, a.Applicant.StudentRef, a.Program?.Name,
+            return new ApplicationListItem(a.Id, a.LegacyCaseRef, a.Applicant.FullName, a.Applicant.Email, a.Applicant.StudentRef, a.Program?.Name,
                 r.IsReady, r.CheckedAt, r.Blockers, r.Warnings, a.OnHold, a.HoldReason, a.SubmissionStatus.ToString(),
                 a.Files.Count, a.Files.Count(f => f.IsPresent), noteCounts.GetValueOrDefault(a.Id), latest?.Outcome?.ToString());
         }).ToList();
@@ -77,8 +77,7 @@ public sealed class ApplicationQueries(AppDbContext db)
             .OrderByDescending(r => r.StartedAt).FirstOrDefaultAsync(ct);
         return run is null ? null : new LatestImportDto(run.Id, run.SourceFilename, run.SourceSha256, run.StartedAt, run.FinishedAt,
             run.Imported, run.Updated, run.Unchanged, run.Merged, run.Rejected, run.Unresolved,
-            run.Issues.OrderBy(i => i.Sheet, StringComparer.Ordinal).ThenBy(i => i.SourceRow)
-                .Select(i => new ImportIssueDto(i.Sheet, i.SourceRow, i.SubjectRef, i.Kind.ToString(), i.Reason)).ToList());
+            await ImportIssueView.BuildAsync(db, run.Issues, ct));
     }
 
     private static ReadinessDto ReadinessOf(ReadinessResult? stored)

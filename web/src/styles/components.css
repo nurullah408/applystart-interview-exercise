@@ -6,7 +6,6 @@
   @keyframes flash { from { background-color: color-mix(in srgb, var(--warning) 35%, transparent); } to { background-color: transparent; } }
 
   /* The AI assessment is advice, never a readiness result: a dashed, purple frame sets it apart from everything else. */
-  .advisory-frame { @apply rounded-xl border-2 border-dashed border-advisory/50 bg-advisory-soft/40; }
 
   .timeline { @apply relative ml-2 border-l-2 border-border pl-5; }
   .timeline-dot { @apply absolute -left-[1.4rem] top-1.5 size-2.5 rounded-full border-2 border-card bg-muted-foreground; }

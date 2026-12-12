@@ -3,7 +3,7 @@ export type Severity = 'Blocking' | 'Warning'
 export interface RuleResult { id: string; title: string; severity: Severity; passed: boolean; message: string | null }
 
 export interface ApplicationListItem {
-  id: string; caseRef: string; applicantName: string | null; studentRef: string; program: string | null
+  id: string; caseRef: string; applicantName: string | null; applicantEmail: string | null; studentRef: string; program: string | null
   isReady: boolean | null; checkedAt: string | null; blockers: RuleResult[]; warnings: RuleResult[]
   onHold: boolean; holdReason: string | null; submissionStatus: SubmissionStatus
   fileCount: number; filesPresent: number; noteCount: number; latestOutcome: string | null
@@ -23,7 +23,16 @@ export interface ApplicationDetail {
   importIssues: string[]
 }
 
-export interface ImportIssue { sheet: string; row: number; subjectRef: string | null; kind: string; reason: string }
+/** The spreadsheet row as written. Present for issues recorded since this was added; null on older runs. */
+export interface IssueSource {
+  caseRef?: string; studentRef?: string; name?: string; email?: string; programText?: string; documents?: string
+  noteText?: string; initials?: string; loggedAt?: string; claimedCaseRef?: string
+}
+export interface ImportIssue {
+  sheet: string; row: number; subjectRef: string | null; kind: string; reason: string; nextStep: string
+  applicationId: string | null; caseRef: string | null; applicantName: string | null; applicantEmail: string | null
+  studentRef: string | null; program: string | null; source: IssueSource | null
+}
 export interface ImportCounts { imported: number; updated: number; unchanged: number; merged: number; rejected: number; unresolved: number }
 export interface LatestImport extends ImportCounts {
   runId: string; sourceFilename: string; sourceSha256: string; startedAt: string; finishedAt: string | null; issues: ImportIssue[]
@@ -42,9 +51,17 @@ export interface Assessment {
   result: { overview: string; followUps: Finding[]; conflicts: Finding[]; unclear: Finding[] }
 }
 
+export interface Paged<T> { items: T[]; total: number; pageNumber: number; pageSize: number }
 export interface ProgramRow {
   id: string; name: string; country: string | null; deadline: string; deadlineSource: 'Api' | 'ApiEstimated' | 'Sample'
+  sourceUrl: string | null; syncedAt: string | null; applications: number; ready: number
+}
+export interface ProgramDetail {
+  id: string; name: string; country: string | null; deadline: string; deadlineSource: 'Api' | 'ApiEstimated' | 'Sample'
   studyQaId: number | null; sourceUrl: string | null; syncedAt: string | null
+  aliases: { alias: string; alsoMatches: string[] }[]
+  applications: { id: string; caseRef: string; applicantName: string | null; applicantEmail: string | null; isReady: boolean | null
+    submissionStatus: SubmissionStatus; onHold: boolean; legacyTargetDeadline: string | null }[]
 }
 export interface SyncReport {
   updated: number; unchanged: number; problems: number; rateLimited: boolean
@@ -61,7 +78,7 @@ export interface Report {
 
 export interface ImportReport extends ImportCounts {
   runId: string; sourceFilename: string; sourceSha256: string; issues: ImportIssue[]
-  applications: { id: string; caseRef: string; applicantName: string | null; program: string | null; change: string
+  applications: { id: string; caseRef: string; applicantName: string | null; applicantEmail: string | null; program: string | null; change: string
     isReady: boolean; blockers: { id: string; message: string }[]; warnings: { id: string; message: string }[] }[]
 }
 
@@ -116,7 +133,9 @@ export const api = {
   assessment: (id: string) => get<Assessment>(`/api/applications/${id}/assessment`),               // null when none yet
   makeAssessment: (id: string, refresh = false) =>
     request<Assessment>('POST', `/api/applications/${id}/assessment${refresh ? '?refresh=true' : ''}`) as Promise<Assessment>,
-  programs: () => get<ProgramRow[]>('/api/programs').then(r => r ?? []),
+  programs: (search: string, page: number, pageSize: number) =>
+    get<Paged<ProgramRow>>(`/api/programs?search=${encodeURIComponent(search)}&page=${page}&pageSize=${pageSize}`) as Promise<Paged<ProgramRow>>,
+  program: (id: string) => get<ProgramDetail>(`/api/programs/${id}`) as Promise<ProgramDetail>,
   syncPrograms: () => request<SyncReport>('POST', '/api/programs/sync') as Promise<SyncReport>,
   report: () => get<Report>('/api/report') as Promise<Report>,
 }
